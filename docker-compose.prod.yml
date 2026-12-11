@@ -1,0 +1,118 @@
+# Verbarium — production stack.
+#
+#   cp .env.prod.example .env.prod      then edit it
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+#
+# Services:
+#   migrate  — applies database migrations once, then exits. The backend only
+#              starts if this succeeds, so a failed migration stops the
+#              rollout instead of leaving a half-migrated instance serving.
+#   backend  — the API, no reload, no source mount, not published to the host
+#   web      — Caddy: the built frontend plus a reverse proxy to the backend;
+#              obtains HTTPS certificates when given a domain
+#   db       — PostgreSQL 18, behind the `postgres` profile, which
+#              .env.prod.example switches on through COMPOSE_PROFILES
+#
+# See the administration guide in the documentation for backups and updates.
+
+x-backend-environment: &backend-environment
+  VERBARIUM_ENVIRONMENT: production
+  VERBARIUM_LOG_LEVEL: ${VERBARIUM_LOG_LEVEL:-info}
+  # Browser and API share one origin through Caddy, so no CORS origin is needed.
+  VERBARIUM_CORS_ORIGINS: ${VERBARIUM_CORS_ORIGINS:-}
+  VERBARIUM_SESSION_COOKIE_SECURE: ${VERBARIUM_SESSION_COOKIE_SECURE:-true}
+  VERBARIUM_SESSION_LIFETIME_HOURS: ${VERBARIUM_SESSION_LIFETIME_HOURS:-336}
+  VERBARIUM_MIN_PASSWORD_LENGTH: ${VERBARIUM_MIN_PASSWORD_LENGTH:-12}
+  VERBARIUM_LOGIN_MAX_FAILURES: ${VERBARIUM_LOGIN_MAX_FAILURES:-5}
+  VERBARIUM_LOGIN_FAILURE_WINDOW_MINUTES: ${VERBARIUM_LOGIN_FAILURE_WINDOW_MINUTES:-15}
+  VERBARIUM_DB_BACKEND: ${VERBARIUM_DB_BACKEND:-postgres}
+  VERBARIUM_DATABASE_URL: ${VERBARIUM_DATABASE_URL:-}
+  VERBARIUM_SQLITE_PATH: /app/data/verbarium.db
+  VERBARIUM_POSTGRES_HOST: ${VERBARIUM_POSTGRES_HOST:-db}
+  VERBARIUM_POSTGRES_PORT: ${VERBARIUM_POSTGRES_PORT:-5432}
+  VERBARIUM_POSTGRES_USER: ${VERBARIUM_POSTGRES_USER:-verbarium}
+  # No default: the backend refuses to start in production with an empty
+  # password or the development default.
+  VERBARIUM_POSTGRES_PASSWORD: ${VERBARIUM_POSTGRES_PASSWORD:-}
+  VERBARIUM_POSTGRES_DB: ${VERBARIUM_POSTGRES_DB:-verbarium}
+
+x-wait-for-db: &wait-for-db
+  db:
+    condition: service_healthy
+    # Only enforced when the `postgres` profile is active.
+    required: false
+
+services:
+  migrate:
+    build: ./backend
+    image: verbarium-backend:prod
+    command: ["alembic", "upgrade", "head"]
+    environment: *backend-environment
+    volumes:
+      - backend_data:/app/data
+    depends_on: *wait-for-db
+    restart: "no"
+
+  backend:
+    build: ./backend
+    image: verbarium-backend:prod
+    command:
+      ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000",
+       "--proxy-headers", "--forwarded-allow-ips", "*"]
+    environment: *backend-environment
+    volumes:
+      - backend_data:/app/data
+    depends_on:
+      <<: *wait-for-db
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+      target: web
+    image: verbarium-web:prod
+    environment:
+      VERBARIUM_SITE_ADDRESS: ${VERBARIUM_SITE_ADDRESS:-:80}
+    ports:
+      - "${VERBARIUM_HTTP_PORT:-80}:80"
+      - "${VERBARIUM_HTTPS_PORT:-443}:443"
+      - "${VERBARIUM_HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:18-alpine
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_USER: ${VERBARIUM_POSTGRES_USER:-verbarium}
+      POSTGRES_PASSWORD: ${VERBARIUM_POSTGRES_PASSWORD:-}
+      POSTGRES_DB: ${VERBARIUM_POSTGRES_DB:-verbarium}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${VERBARIUM_POSTGRES_USER:-verbarium}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  backend_data:
+  postgres_data:
+  caddy_data:
+  caddy_config:

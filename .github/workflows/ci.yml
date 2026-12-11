@@ -222,3 +222,73 @@ jobs:
       - name: Tear down
         if: always()
         run: docker compose --profile postgres down -v
+
+  production-stack:
+    name: Production stack (${{ matrix.database }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, postgres]
+    env:
+      COMPOSE: docker compose -f docker-compose.prod.yml --env-file .env.prod
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Write .env.prod from the example
+        # Plain HTTP on port 80: no domain, so Caddy does not ask for a
+        # certificate. Everything else is the documented production setup.
+        run: |
+          cp .env.prod.example .env.prod
+          sed -i 's/^VERBARIUM_SITE_ADDRESS=.*/VERBARIUM_SITE_ADDRESS=:80/' .env.prod
+          sed -i "s/^VERBARIUM_POSTGRES_PASSWORD=.*/VERBARIUM_POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env.prod
+          if [ "${{ matrix.database }}" = "sqlite" ]; then
+            sed -i 's/^COMPOSE_PROFILES=.*//; s/^VERBARIUM_DB_BACKEND=.*/VERBARIUM_DB_BACKEND=sqlite/' .env.prod
+          fi
+
+      - name: Start the stack
+        run: $COMPOSE up -d --build
+
+      - name: Wait for Caddy and the backend
+        run: |
+          for _ in $(seq 1 90); do
+            if curl -fsS http://localhost/health -o health.json; then
+              cat health.json
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "The stack never answered on port 80" >&2
+          exit 1
+
+      - name: Migrations ran as their own step and succeeded
+        run: |
+          test "$($COMPOSE ps -a --format '{{.ExitCode}}' migrate)" = "0"
+          curl -fsS http://localhost/api/setup | jq -e '.completed == false'
+
+      - name: Backend runs in production mode on the expected database
+        run: |
+          jq -e '.environment == "production"' health.json
+          jq -e '.database.backend == "${{ matrix.database }}"' health.json
+          jq -e '.database.connected == true' health.json
+
+      - name: Caddy serves the built app and its client-side routes
+        run: |
+          curl -fsS http://localhost/ | grep -q "<title>Verbarium</title>"
+          curl -fsS http://localhost/concepts/any-id | grep -q "<title>Verbarium</title>"
+          curl -fsSI http://localhost/ | grep -qi "x-content-type-options: nosniff"
+
+      - name: An insecure production configuration is refused
+        run: |
+          if $COMPOSE run --rm --no-deps -e VERBARIUM_SESSION_COOKIE_SECURE=false migrate; then
+            echo "The backend started with an insecure cookie in production" >&2
+            exit 1
+          fi
+
+      - name: Container logs
+        if: failure()
+        run: $COMPOSE logs --no-color
+
+      - name: Tear down
+        if: always()
+        run: $COMPOSE down -v

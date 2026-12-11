@@ -1,4 +1,4 @@
-# Verbarium — development stack.
+# Verbarium — development stack. For a server, see docker-compose.prod.yml.
 #
 #   docker compose up                      backend + frontend, SQLite
 #   docker compose --profile postgres up    ... plus PostgreSQL
@@ -14,7 +14,7 @@ services:
     # The health check would not notice the difference — it only asks the
     # connection whether it works, not whether the schema is there.
     #
-    # Development convenience. A production deployment runs migrations as its
+    # Development convenience. docker-compose.prod.yml runs migrations as their
     # own step, where a failure stops the rollout instead of restarting a
     # container.
     command: >
@@ -52,6 +52,7 @@ services:
     restart: unless-stopped
 
   frontend:
+    # The Dockerfile's last stage, the Vite dev server.
     build: ./frontend
     environment:
       VITE_API_PROXY_TARGET: http://backend:8000

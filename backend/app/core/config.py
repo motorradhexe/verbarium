@@ -3,14 +3,21 @@
 All settings are read from environment variables (see `.env.example` in the
 repository root). Nothing here is Verbarium-domain specific yet — this is the
 scaffolding every later feature hangs off.
+
+In `production` the settings refuse combinations that only make sense on a
+developer machine, so a misconfigured deployment fails at start-up instead of
+running insecurely.
 """
 
 import json
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import Field, computed_field, field_validator
+from pydantic import Field, computed_field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+#: The password docker-compose.yml uses for development. Refused in production.
+DEV_POSTGRES_PASSWORD = "verbarium"
 
 
 class Settings(BaseSettings):
@@ -73,7 +80,7 @@ class Settings(BaseSettings):
     postgres_host: str = "localhost"
     postgres_port: int = 5432
     postgres_user: str = "verbarium"
-    postgres_password: str = "verbarium"
+    postgres_password: str = DEV_POSTGRES_PASSWORD
     postgres_db: str = "verbarium"
 
     @computed_field  # type: ignore[prop-decorator]
@@ -88,6 +95,28 @@ class Settings(BaseSettings):
                 f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
             )
         return f"sqlite+pysqlite:///{self.sqlite_path}"
+
+    @model_validator(mode="after")
+    def _refuse_insecure_production(self) -> "Settings":
+        if self.environment != "production":
+            return self
+        problems = []
+        if not self.session_cookie_secure:
+            problems.append(
+                "VERBARIUM_SESSION_COOKIE_SECURE must be true: without it the "
+                "session cookie is also sent over plain HTTP"
+            )
+        uses_postgres_settings = self.db_backend == "postgres" and not self.database_url
+        if uses_postgres_settings and self.postgres_password in ("", DEV_POSTGRES_PASSWORD):
+            problems.append(
+                "VERBARIUM_POSTGRES_PASSWORD must be set, and not to the "
+                "development default"
+            )
+        if problems:
+            raise ValueError(
+                "Refusing to start in production: " + "; ".join(problems) + "."
+            )
+        return self
 
 
 @lru_cache
