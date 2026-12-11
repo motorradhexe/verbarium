@@ -296,7 +296,11 @@ reviewers do not duplicate each other's work. → D2, D12
 
 ## Setup & Onboarding
 
-- Docker Compose setup with single command startup
+- Docker Compose setup with single command startup — a development stack
+  (`docker-compose.yml`) and a production stack with HTTPS
+  (`docker-compose.prod.yml`)
+- User, administration, and API documentation in German and English,
+  published at https://motorradhexe.github.io/verbarium/
 - First-run Setup Wizard:
   - Create initial Admin account
   - Configure workspace name and languages

@@ -22,7 +22,26 @@ for the full scope and roadmap, [`STRUCTURE.md`](STRUCTURE.md) for the
 repository layout, and [`docs/DATA-MODEL-DECISIONS.md`](docs/DATA-MODEL-DECISIONS.md)
 for why the model looks the way it does.
 
-## Quick start
+## Documentation
+
+**[motorradhexe.github.io/verbarium](https://motorradhexe.github.io/verbarium/)**
+— user guide, administration, and API, in English and
+[German](https://motorradhexe.github.io/verbarium/de/). The sources are in
+[`docs/`](docs/); how to build them is in [`CONTRIBUTING.md`](CONTRIBUTING.md#documentation).
+
+## Running in production
+
+```bash
+cp .env.prod.example .env.prod     # set your domain and a database password
+docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+```
+
+Caddy serves the app and obtains an HTTPS certificate for your domain;
+migrations run as their own step before the backend starts. Backups, updates,
+and accounts are covered in the
+[administration guide](https://motorradhexe.github.io/verbarium/admin/install/).
+
+## Quick start (development)
 
 ```bash
 cp .env.example .env       # optional — defaults work out of the box
@@ -37,7 +56,8 @@ docker compose up
 | API docs | http://localhost:8000/docs |
 
 Both services run with hot reload and bind-mount their source directory, so
-edits are picked up without a rebuild.
+edits are picked up without a rebuild. This stack is for development only —
+see *Running in production* above for a server.
 
 ### First run
 

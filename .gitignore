@@ -33,3 +33,4 @@ npm-debug.log*
 
 # Build output from `uv sync --no-editable`
 build/
+site/

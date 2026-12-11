@@ -108,7 +108,7 @@ theirs, and two reviewers work the same entry.
 the review status — `TermEntry` under D1. Plus an explicit "claim" action, so
 picking work up is one click and visible to everyone else.
 
-**Implementation:** `POST /api/terms/{id}/assign` claims, takes over, or
+**Implementation:** `POST /api/terms/{id}/assignee` claims, takes over, or
 releases; the entry detail view and the review queue (`/queue`) show who has
 the entry and offer the buttons to reviewers.
 
