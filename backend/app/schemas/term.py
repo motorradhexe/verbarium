@@ -2,24 +2,87 @@
 
 import uuid
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.models.enums import EntryOrigin, TermStatus
+from app.models.enums import (
+    EntryOrigin,
+    GrammaticalGender,
+    GrammaticalNumber,
+    PartOfSpeech,
+    TermStatus,
+    TermType,
+    UsageStatus,
+)
 from app.schemas.common import UtcDatetime, VersionedUpdate
 from app.services.workflow import Action
 
 
+class DesignationIn(BaseModel):
+    """One designation as a client sends it. → D20"""
+
+    text: str = Field(min_length=1, max_length=500)
+    usage_status: UsageStatus
+    usage_note: str | None = None
+    term_type: TermType | None = None
+    part_of_speech: PartOfSpeech | None = None
+    gender: GrammaticalGender | None = None
+    number: GrammaticalNumber | None = None
+    source: str | None = None
+
+    @field_validator("text")
+    @classmethod
+    def _strip(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("must not be blank")
+        return value
+
+
+def _check_designations(value: list[DesignationIn]) -> list[DesignationIn]:
+    """Exactly one preferred designation, and no designation twice."""
+    preferred = [item for item in value if item.usage_status is UsageStatus.PREFERRED]
+    if len(preferred) != 1:
+        raise ValueError("exactly one designation must be preferred")
+
+    seen: set[str] = set()
+    for item in value:
+        key = item.text.casefold()
+        if key in seen:
+            raise ValueError(f"'{item.text}' appears more than once")
+        seen.add(key)
+    return value
+
+
+class DesignationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    text: str
+    usage_status: UsageStatus
+    usage_note: str | None
+    term_type: TermType | None
+    part_of_speech: PartOfSpeech | None
+    gender: GrammaticalGender | None
+    number: GrammaticalNumber | None
+    source: str | None
+
+
 class TermEntryCreate(BaseModel):
     language_code: str = Field(min_length=2, max_length=2)
-    term: str = Field(min_length=1, max_length=500)
+    #: The preferred term, permitted synonyms, and forbidden variants, each
+    #: with its own data. Exactly one preferred. → D20
+    designations: list[DesignationIn] = Field(min_length=1)
     #: Optional here, required to reach Approved. → D5
     definition: str | None = None
-    synonyms: list[str] = Field(default_factory=list)
-    nogo_alternatives: list[str] = Field(default_factory=list)
     context_example: str | None = None
     source: str | None = None
     notes: str | None = None
     origin: EntryOrigin = EntryOrigin.MANUAL
+
+    @field_validator("designations")
+    @classmethod
+    def _designations(cls, value: list[DesignationIn]) -> list[DesignationIn]:
+        return _check_designations(value)
 
 
 class TermEntryUpdate(VersionedUpdate):
@@ -29,13 +92,17 @@ class TermEntryUpdate(VersionedUpdate):
     the workflow rules cannot be bypassed by a plain update.
     """
 
-    term: str | None = Field(default=None, min_length=1, max_length=500)
+    #: Replaces the whole list when sent. → D20
+    designations: list[DesignationIn] | None = Field(default=None, min_length=1)
     definition: str | None = None
-    synonyms: list[str] | None = None
-    nogo_alternatives: list[str] | None = None
     context_example: str | None = None
     source: str | None = None
     notes: str | None = None
+
+    @field_validator("designations")
+    @classmethod
+    def _designations(cls, value: list[DesignationIn] | None) -> list[DesignationIn] | None:
+        return None if value is None else _check_designations(value)
 
 
 class TermEntryRead(BaseModel):
@@ -52,10 +119,10 @@ class TermEntryRead(BaseModel):
     id: uuid.UUID
     concept_id: uuid.UUID
     language_code: str
+    #: The preferred designation's text, for display and sorting.
     term: str
+    designations: list[DesignationRead]
     definition: str | None
-    synonyms: list[str]
-    nogo_alternatives: list[str]
     context_example: str | None
     source: str | None
     status: TermStatus

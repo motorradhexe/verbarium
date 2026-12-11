@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Language, TermStatus
 from app.models.enums import Role
-from tests.conftest import patch_term
+from tests.conftest import designations, entry_json, patch_term
 
 
 @pytest.fixture
@@ -35,15 +35,15 @@ def termbase(client: TestClient, as_role, languages) -> dict:
         json={
             "domain_ids": [marketing["id"], legal["id"]],
             "terms": [
-                {
-                    "language_code": "de",
-                    "term": "Espresso",
-                    "definition": "Ein kurzer, starker Kaffee.",
-                    "synonyms": ["Kaffee Crème"],
-                    "nogo_alternatives": ["Expresso"],
-                    "notes": "Nicht mit Ristretto verwechseln.",
-                },
-                {"language_code": "en", "term": "Espresso", "definition": "Short strong coffee."},
+                entry_json(
+                    "de",
+                    "Espresso",
+                    synonyms=["Kaffee Crème"],
+                    nogo=["Expresso"],
+                    definition="Ein kurzer, starker Kaffee.",
+                    notes="Nicht mit Ristretto verwechseln.",
+                ),
+                {**entry_json("en", "Espresso"), "definition": "Short strong coffee."},
             ],
         },
     ).json()
@@ -53,7 +53,7 @@ def termbase(client: TestClient, as_role, languages) -> dict:
         json={
             "domain_ids": [marketing["id"]],
             "terms": [
-                {"language_code": "de", "term": "Crema", "definition": "Die Schaumschicht."}
+                {**entry_json("de", "Crema"), "definition": "Die Schaumschicht."}
             ],
         },
     ).json()
@@ -316,9 +316,9 @@ class TestChangeHistory:
 
         change = client.get(f"/api/terms/{term_id}/history").json()[0]
 
-        assert change["field"] == "term"
-        assert change["old_value"] == "Crema"
-        assert change["new_value"] == "Crema di caffè"
+        assert change["field"] == "designations"
+        assert change["old_value"] == "Crema (preferred)"
+        assert change["new_value"] == "Crema di caffè (preferred)"
 
     def test_an_unchanged_field_produces_no_row(self, client: TestClient, termbase, as_role):
         as_role(Role.EDITOR)
@@ -372,7 +372,7 @@ class TestEditingPermissions:
     ):
         as_role(Role.CONTRIBUTOR)
         concept = client.post(
-            "/api/concepts", json={"terms": [{"language_code": "de", "term": "Kafee"}]}
+            "/api/concepts", json={"terms": [entry_json("de", "Kafee")]}
         ).json()
         term_id = concept["term_entries"][0]["id"]
 
@@ -412,7 +412,8 @@ class TestOptimisticLocking:
         version = client.get(f"/api/terms/{term_id}").json()["version"]
 
         response = client.patch(
-            f"/api/terms/{term_id}", json={"version": version, "term": "Crema di caffè"}
+            f"/api/terms/{term_id}",
+            json={"version": version, "designations": designations("Crema di caffè")},
         )
 
         assert response.status_code == 200
@@ -426,7 +427,8 @@ class TestOptimisticLocking:
         patch_term(client, term_id, definition="Changed by someone else.")
 
         response = client.patch(
-            f"/api/terms/{term_id}", json={"version": stale, "term": "Crema di caffè"}
+            f"/api/terms/{term_id}",
+            json={"version": stale, "designations": designations("Crema di caffè")},
         )
 
         assert response.status_code == 409
@@ -438,7 +440,10 @@ class TestOptimisticLocking:
         stale = client.get(f"/api/terms/{term_id}").json()["version"]
         patch_term(client, term_id, definition="Changed by someone else.")
 
-        client.patch(f"/api/terms/{term_id}", json={"version": stale, "term": "Overwritten"})
+        client.patch(
+            f"/api/terms/{term_id}",
+            json={"version": stale, "designations": designations("Overwritten")},
+        )
 
         assert client.get(f"/api/terms/{term_id}").json()["term"] == "Crema"
 
@@ -456,7 +461,9 @@ class TestOptimisticLocking:
         as_role(Role.EDITOR)
         term_id = termbase["crema"]["term_entries"][0]["id"]
 
-        response = client.patch(f"/api/terms/{term_id}", json={"term": "Crema di caffè"})
+        response = client.patch(
+            f"/api/terms/{term_id}", json={"designations": designations("Crema di caffè")}
+        )
 
         assert response.status_code == 422
 

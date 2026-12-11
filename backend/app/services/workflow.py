@@ -111,7 +111,16 @@ REQUIRED_TO_APPROVE = ("term", "definition")
 #: Changing one of these on an approved entry sends it back for review: an
 #: "Approved" badge has to mean somebody approved *this* wording. Notes,
 #: examples, and sources can be corrected without a new cycle.
-SUBSTANTIVE_FIELDS = frozenset({"term", "definition", "synonyms", "nogo_alternatives"})
+#: `designations` counts only when a wording or usage status changes; see
+#: `designation_core`. → D20
+SUBSTANTIVE_FIELDS = frozenset({"designations", "definition"})
+
+
+def designation_core(designations: list) -> list[tuple[str, str]]:
+    """What a reviewer signed off on in the designations: each text and how it
+    may be used. Notes, grammar, and sources are left out, so correcting them
+    does not cost a review cycle. Order is ignored for the same reason."""
+    return sorted((item.text, str(item.usage_status)) for item in designations)
 
 
 def check(entry: TermEntry, action: Action, user: User, comment: str | None) -> Transition:

@@ -49,9 +49,38 @@ def _render(value: Any) -> str | None:
     return str(value)
 
 
+def _render_designation(item: Any) -> str:
+    """`Mahlgrad (preferred, noun, masculine — note: …)`, every field that is set."""
+    details = [
+        str(value)
+        for value in (
+            item.usage_status,
+            item.term_type,
+            item.part_of_speech,
+            item.gender,
+            item.number,
+        )
+        if value is not None
+    ]
+    if item.usage_note:
+        details.append(f"note: {item.usage_note}")
+    if item.source:
+        details.append(f"source: {item.source}")
+    return f"{item.text} ({', '.join(details)})"
+
+
+def _snapshot_value(value: Any) -> Any:
+    # Designations are rows of their own; compared as objects, a replaced
+    # list would always differ. Their rendered text is what history shows
+    # anyway. → D20
+    if isinstance(value, list) and value and hasattr(value[0], "usage_status"):
+        return "; ".join(_render_designation(item) for item in value)
+    return value
+
+
 def snapshot(entity: Any, fields: list[str]) -> dict[str, Any]:
     """The values to compare against after a change."""
-    return {field: getattr(entity, field) for field in fields}
+    return {field: _snapshot_value(getattr(entity, field)) for field in fields}
 
 
 def record_changes(

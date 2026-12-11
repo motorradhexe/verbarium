@@ -7,20 +7,18 @@ from sqlalchemy.orm import Session
 
 from app.core.text import build_search_text
 from app.models.concept import Concept
-from app.models.enums import HistoryEntityType, TermStatus
+from app.models.enums import HistoryEntityType, TermStatus, UsageStatus
 from app.models.history import ReviewComment
-from app.models.term import TermEntry
+from app.models.term import Designation, TermEntry
 from app.models.user import User
 from app.models.workspace import Language
-from app.schemas.term import TermEntryCreate, TermEntryUpdate
+from app.schemas.term import DesignationIn, TermEntryCreate, TermEntryUpdate
 from app.services import history, workflow
 
 #: Fields the change history tracks on a term entry.
 TRACKED_FIELDS = [
-    "term",
+    "designations",
     "definition",
-    "synonyms",
-    "nogo_alternatives",
     "context_example",
     "source",
     "notes",
@@ -41,10 +39,27 @@ class UnknownAssignee(Exception):
     pass
 
 
-def _refresh_search_text(entry: TermEntry) -> None:
-    entry.search_text = build_search_text(
-        entry.term, entry.definition, entry.synonyms, entry.nogo_alternatives
+def _refresh_derived(entry: TermEntry) -> None:
+    """Recompute the columns derived from the designations. → D16, D20"""
+    entry.term = next(
+        item.text for item in entry.designations if item.usage_status is UsageStatus.PREFERRED
     )
+    entry.search_text = build_search_text(
+        [item.text for item in entry.designations], entry.definition
+    )
+
+
+def _build_designations(items: list[DesignationIn]) -> list[Designation]:
+    """Rows for the designations a client sent, preferred first.
+
+    The request schema has already checked there is exactly one preferred
+    designation and no duplicate.
+    """
+    ordered = sorted(items, key=lambda item: item.usage_status is not UsageStatus.PREFERRED)
+    return [
+        Designation(position=position, **item.model_dump())
+        for position, item in enumerate(ordered)
+    ]
 
 
 def get_term(db: Session, term_id: uuid.UUID) -> TermEntry | None:
@@ -76,10 +91,8 @@ def create_term(
     entry = TermEntry(
         concept_id=concept.id,
         language_code=language.code,
-        term=request.term,
         definition=request.definition,
-        synonyms=list(request.synonyms),
-        nogo_alternatives=list(request.nogo_alternatives),
+        designations=_build_designations(request.designations),
         context_example=request.context_example,
         source=request.source,
         notes=request.notes,
@@ -87,7 +100,7 @@ def create_term(
         status=TermStatus.DRAFT,
         created_by_id=user.id,
     )
-    _refresh_search_text(entry)
+    _refresh_derived(entry)
     db.add(entry)
     db.flush()
 
@@ -112,14 +125,24 @@ def update_term(db: Session, entry: TermEntry, request: TermEntryUpdate, user: U
 
     before = history.snapshot(entry, TRACKED_FIELDS)
 
-    changes = request.model_dump(exclude_unset=True, exclude={"version"})
+    changes = request.model_dump(exclude_unset=True, exclude={"version", "designations"})
+    changed = set(changes)
     for field, value in changes.items():
         setattr(entry, field, value)
 
-    if changes:
-        _refresh_search_text(entry)
+    if request.designations is not None:
+        # Replaced as a whole; the entry's version guards the list. Only a
+        # change in wording or usage status counts towards re-approval —
+        # correcting a note or the grammar does not. → D19, D20
+        old_core = workflow.designation_core(entry.designations)
+        entry.designations = _build_designations(request.designations)
+        if workflow.designation_core(entry.designations) != old_core:
+            changed.add("designations")
 
-    if workflow.needs_reapproval(entry, set(changes)):
+    if changes or request.designations is not None:
+        _refresh_derived(entry)
+
+    if workflow.needs_reapproval(entry, changed):
         entry.status = TermStatus.DRAFT
 
     after = history.snapshot(entry, TRACKED_FIELDS)
