@@ -30,9 +30,24 @@ def _set_session_cookie(response: Response, token: str) -> None:
 
 @router.post("/login", response_model=UserProfile, summary="Sign in")
 def login(request: LoginRequest, response: Response, db: DbSession) -> User:
+    throttle = auth_service.login_throttle()
+    key = auth_service.normalise_email(request.email)
+
+    # Checked before the password, and for unknown addresses too, so the
+    # answer reveals neither whether the account exists nor whether a guess
+    # made while locked was right. → D22
+    retry_after = throttle.retry_after(key)
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed sign-in attempts. Try again later.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
     user = auth_service.authenticate(db, request.email, request.password)
 
     if user is None:
+        throttle.record_failure(key)
         # Deliberately the same answer for an unknown address, a wrong
         # password, and a deactivated account.
         raise HTTPException(
@@ -40,6 +55,7 @@ def login(request: LoginRequest, response: Response, db: DbSession) -> User:
             detail="Invalid email or password",
         )
 
+    throttle.reset(key)
     auth_service.purge_expired_sessions(db)
     _set_session_cookie(response, auth_service.create_session(db, user))
 

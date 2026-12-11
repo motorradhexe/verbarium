@@ -58,6 +58,8 @@ export const de = {
     password: 'Passwort',
     submit: 'Anmelden',
     failed: 'E-Mail-Adresse oder Passwort stimmt nicht.',
+    throttled:
+      'Zu viele Fehlversuche für diese Adresse. Warte ein paar Minuten und versuche es dann erneut.',
   },
 
   setup: {
@@ -223,6 +225,8 @@ export const en: Translations = {
     password: 'Password',
     submit: 'Sign in',
     failed: 'That email address or password is not right.',
+    throttled:
+      'Too many failed attempts for this address. Wait a few minutes, then try again.',
   },
 
   setup: {

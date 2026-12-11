@@ -14,6 +14,7 @@ from app.db.base import Base
 from app.main import app
 from app.models import Concept, Language, TermEntry, User
 from app.models.enums import Role
+from app.services.auth import login_throttle
 
 #: Long enough for the default minimum password length.
 ADMIN_PASSWORD = "correct-horse-battery-staple"
@@ -43,6 +44,14 @@ def _postgres_test_engine():
     maintenance.dispose()
 
     return create_engine(test_url)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_login_throttle() -> Iterator[None]:
+    """Failed sign-ins in one test must not lock out the next."""
+    login_throttle().clear()
+    yield
+    login_throttle().clear()
 
 
 @pytest.fixture

@@ -54,6 +54,10 @@ class Settings(BaseSettings):
     session_cookie_secure: bool = False
     #: Minimum password length. No composition rules — length is what helps.
     min_password_length: int = 12
+    #: Failed sign-ins per address before further attempts are refused. → D22
+    login_max_failures: int = 5
+    #: Window over which failures are counted, and so the longest lockout.
+    login_failure_window_minutes: int = 15
 
     # --- Database ------------------------------------------------------
     # `sqlite` is the default for single-user and development setups,
