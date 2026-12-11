@@ -2,10 +2,16 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 
 import { api } from '../api/client'
-import type { Domain } from '../api/types'
+import type { DesignationFields, Domain } from '../api/types'
+import { DesignationList } from '../components/DesignationList'
 import { ErrorMessage } from '../components/Feedback'
 import { useI18n } from '../i18n'
-import { parseList } from './EntryEditor'
+import {
+  checkDesignations,
+  emptyDesignation,
+  toPayload,
+  type DesignationProblem,
+} from './designations'
 
 /** Creating a concept and its first entry in one step.
  *
@@ -18,11 +24,12 @@ export function NewConcept() {
   const [domains, setDomains] = useState<Domain[]>([])
   const [domainId, setDomainId] = useState('')
   const [languageCode, setLanguageCode] = useState('')
-  const [term, setTerm] = useState('')
+  const [designations, setDesignations] = useState<DesignationFields[]>([
+    emptyDesignation('preferred'),
+  ])
   const [definition, setDefinition] = useState('')
-  const [synonyms, setSynonyms] = useState('')
-  const [nogo, setNogo] = useState('')
   const [error, setError] = useState<unknown>(null)
+  const [problem, setProblem] = useState<DesignationProblem | null>(null)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -32,6 +39,9 @@ export function NewConcept() {
   async function submit(event: FormEvent) {
     event.preventDefault()
     setError(null)
+    const found = checkDesignations(designations)
+    setProblem(found)
+    if (found) return
     setBusy(true)
     try {
       const concept = await api.createConcept({
@@ -39,10 +49,8 @@ export function NewConcept() {
         terms: [
           {
             language_code: languageCode.trim().toLowerCase(),
-            term,
+            designations: toPayload(designations),
             definition: definition || null,
-            synonyms: parseList(synonyms),
-            nogo_alternatives: parseList(nogo),
           },
         ],
       })
@@ -71,10 +79,7 @@ export function NewConcept() {
           />
         </label>
 
-        <label>
-          {t.entry.term}
-          <input value={term} required onChange={(event) => setTerm(event.target.value)} />
-        </label>
+        <DesignationList value={designations} onChange={setDesignations} />
 
         <label>
           {t.entry.definition}
@@ -83,18 +88,6 @@ export function NewConcept() {
             rows={3}
             onChange={(event) => setDefinition(event.target.value)}
           />
-        </label>
-
-        <label>
-          {t.entry.synonyms}
-          <input value={synonyms} onChange={(event) => setSynonyms(event.target.value)} />
-          <span className="muted small">{t.entry.listHint}</span>
-        </label>
-
-        <label>
-          {t.entry.nogo}
-          <input value={nogo} onChange={(event) => setNogo(event.target.value)} />
-          <span className="muted small">{t.entry.nogoHint}</span>
         </label>
 
         <label>
@@ -109,7 +102,13 @@ export function NewConcept() {
           </select>
         </label>
 
-        <ErrorMessage error={error} />
+        {problem ? (
+          <p className="error" role="alert">
+            {t.designation.problems[problem]}
+          </p>
+        ) : (
+          <ErrorMessage error={error} />
+        )}
 
         <div className="row">
           <button type="submit" className="button" disabled={busy}>

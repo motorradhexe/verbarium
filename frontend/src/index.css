@@ -413,3 +413,74 @@ details summary {
     grid-template-columns: 1fr;
   }
 }
+
+/* --- Designations (D20) ------------------------------------------------- */
+
+.designation {
+  border-left: 3px solid var(--line);
+  padding-left: 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.designation--preferred {
+  border-left-color: var(--approved);
+}
+
+.designation--deprecated {
+  border-left-color: var(--proposed);
+}
+
+.designation--forbidden {
+  border-left-color: var(--danger);
+}
+
+.designation__main {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.designation__main label:first-child {
+  flex: 1 1 12rem;
+}
+
+.designation__main input {
+  width: 100%;
+}
+
+.designation__details summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+}
+
+.designation__details[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+.designation__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.designation-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.designation-note {
+  display: block;
+  color: var(--ink-muted);
+}

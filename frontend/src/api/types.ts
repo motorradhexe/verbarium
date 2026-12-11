@@ -36,14 +36,46 @@ export interface UserProfile {
   created_at: string
 }
 
+/** How a designation may be used. Exactly one per entry is preferred. → D20 */
+export type UsageStatus = 'preferred' | 'admitted' | 'deprecated' | 'forbidden'
+export const USAGE_STATUSES: UsageStatus[] = ['preferred', 'admitted', 'deprecated', 'forbidden']
+
+export type TermType = 'full_form' | 'abbreviation' | 'acronym' | 'short_form'
+export const TERM_TYPES: TermType[] = ['full_form', 'abbreviation', 'acronym', 'short_form']
+
+export type PartOfSpeech = 'noun' | 'verb' | 'adjective' | 'adverb' | 'other'
+export const PARTS_OF_SPEECH: PartOfSpeech[] = ['noun', 'verb', 'adjective', 'adverb', 'other']
+
+export type Gender = 'masculine' | 'feminine' | 'neuter' | 'common'
+export const GENDERS: Gender[] = ['masculine', 'feminine', 'neuter', 'common']
+
+export type GrammaticalNumber = 'singular' | 'plural'
+export const NUMBERS: GrammaticalNumber[] = ['singular', 'plural']
+
+/** One way of naming the concept, with its own data. → D20 */
+export interface DesignationFields {
+  text: string
+  usage_status: UsageStatus
+  usage_note: string | null
+  term_type: TermType | null
+  part_of_speech: PartOfSpeech | null
+  gender: Gender | null
+  number: GrammaticalNumber | null
+  source: string | null
+}
+
+export interface Designation extends DesignationFields {
+  id: string
+}
+
 export interface TermEntry {
   id: string
   concept_id: string
   language_code: string
+  /** The preferred designation's text. */
   term: string
+  designations: Designation[]
   definition: string | null
-  synonyms: string[]
-  nogo_alternatives: string[]
   context_example: string | null
   source: string | null
   /** Null below the editorial roles. */
