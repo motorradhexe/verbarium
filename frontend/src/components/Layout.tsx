@@ -25,6 +25,7 @@ export function Layout({ children }: { children?: ReactNode }) {
               <Link to={`/?created_by_id=${user.id}`}>{t.nav.mine}</Link>
             )}
             {can('reviewer') && <Link to="/queue">{t.nav.queue}</Link>}
+            {can('editor') && <Link to="/admin">{t.nav.admin}</Link>}
           </nav>
         )}
 
@@ -43,9 +44,13 @@ export function Layout({ children }: { children?: ReactNode }) {
 
           {user && (
             <>
-              <span className="app__user" title={`${t.nav.signedInAs} ${user.email}`}>
+              <Link
+                to="/account"
+                className="app__user"
+                title={`${t.nav.signedInAs} ${user.email} — ${t.nav.account}`}
+              >
                 {user.display_name} · {t.role[user.role]}
-              </span>
+              </Link>
               <button type="button" className="button button--quiet" onClick={() => void signOut()}>
                 {t.nav.signOut}
               </button>

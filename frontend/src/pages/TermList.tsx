@@ -5,8 +5,11 @@ import { api, type ConceptFilters } from '../api/client'
 import type { ConceptPage, Domain, TermStatus } from '../api/types'
 import { useSession } from '../auth/SessionContext'
 import { ErrorMessage, Loading } from '../components/Feedback'
+import { LanguageSelect } from '../components/LanguageSelect'
 import { LifecycleBadge, StatusBadge } from '../components/StatusBadge'
 import { useI18n } from '../i18n'
+import { columnCodes } from '../workspace/languages'
+import { useWorkspace } from '../workspace/useWorkspace'
 
 const PAGE_SIZE = 25
 const STATUSES: TermStatus[] = ['draft', 'proposed', 'in_review', 'approved', 'rejected']
@@ -40,6 +43,7 @@ export function TermList() {
   const [loading, setLoading] = useState(true)
 
   const filters = useMemo(() => filtersFromParams(params), [params])
+  const workspace = useWorkspace()
   const offset = filters.offset ?? 0
 
   // Typing updates the URL only once the user pauses; without this every
@@ -62,8 +66,8 @@ export function TermList() {
     }
     const requested = [filters.language, filters.missing_language].filter(Boolean) as string[]
     for (const code of requested) seen.add(code)
-    return [...seen].sort()
-  }, [page, filters.language, filters.missing_language])
+    return columnCodes(workspace?.languages ?? [], seen)
+  }, [page, filters.language, filters.missing_language, workspace])
 
   useEffect(() => {
     api.listDomains().then(setDomains).catch(() => setDomains([]))
@@ -127,23 +131,21 @@ export function TermList() {
 
         <label>
           {t.list.hasLanguage}
-          <input
+          <LanguageSelect
             value={filters.language ?? ''}
-            placeholder="de"
-            maxLength={2}
-            className="input--code"
-            onChange={(event) => update({ language: event.target.value })}
+            onChange={(code) => update({ language: code })}
+            languages={workspace?.languages ?? []}
+            allowEmpty
           />
         </label>
 
         <label title={t.list.missingLanguageHint}>
           {t.list.missingLanguage}
-          <input
+          <LanguageSelect
             value={filters.missing_language ?? ''}
-            placeholder="en"
-            maxLength={2}
-            className="input--code"
-            onChange={(event) => update({ missing_language: event.target.value })}
+            onChange={(code) => update({ missing_language: code })}
+            languages={workspace?.languages ?? []}
+            allowEmpty
           />
         </label>
 

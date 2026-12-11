@@ -5,6 +5,8 @@ import { api } from '../api/client'
 import type { DesignationFields, Domain } from '../api/types'
 import { DesignationList } from '../components/DesignationList'
 import { DuplicateHint } from '../components/DuplicateHint'
+import { LanguageSelect } from '../components/LanguageSelect'
+import { useWorkspace } from '../workspace/useWorkspace'
 import { ErrorMessage } from '../components/Feedback'
 import { useI18n } from '../i18n'
 import {
@@ -32,6 +34,7 @@ export function NewConcept() {
   const [error, setError] = useState<unknown>(null)
   const [problem, setProblem] = useState<DesignationProblem | null>(null)
   const [busy, setBusy] = useState(false)
+  const workspace = useWorkspace()
 
   useEffect(() => {
     api.listDomains().then(setDomains).catch(() => setDomains([]))
@@ -70,13 +73,11 @@ export function NewConcept() {
       <form className="stack" onSubmit={submit}>
         <label>
           {t.common.language}
-          <input
+          <LanguageSelect
             value={languageCode}
-            placeholder="de"
-            maxLength={2}
+            onChange={setLanguageCode}
+            languages={workspace?.languages ?? []}
             required
-            className="input--code"
-            onChange={(event) => setLanguageCode(event.target.value)}
           />
         </label>
 

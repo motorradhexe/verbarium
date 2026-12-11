@@ -5,6 +5,9 @@ import type { DesignationFields, TermEntry } from '../api/types'
 import { useSession } from '../auth/SessionContext'
 import { DesignationList } from '../components/DesignationList'
 import { DuplicateHint } from '../components/DuplicateHint'
+import { LanguageSelect } from '../components/LanguageSelect'
+import { availableLanguages } from '../workspace/languages'
+import { useWorkspace } from '../workspace/useWorkspace'
 import { ErrorMessage } from '../components/Feedback'
 import { useI18n } from '../i18n'
 import {
@@ -20,14 +23,17 @@ interface Props {
   entry?: TermEntry
   /** Given when adding a language to a concept. */
   conceptId?: string
+  /** Languages the concept already has, left out of the choice. */
+  existingLanguages?: string[]
   onCancel: () => void
   onSaved: () => void
 }
 
-export function EntryEditor({ entry, conceptId, onCancel, onSaved }: Props) {
+export function EntryEditor({ entry, conceptId, existingLanguages = [], onCancel, onSaved }: Props) {
   const { t } = useI18n()
   const { can } = useSession()
   const [languageCode, setLanguageCode] = useState(entry?.language_code ?? '')
+  const workspace = useWorkspace()
   const [designations, setDesignations] = useState<DesignationFields[]>(() =>
     entry ? fromStored(entry.designations) : [emptyDesignation('preferred')],
   )
@@ -80,13 +86,11 @@ export function EntryEditor({ entry, conceptId, onCancel, onSaved }: Props) {
       {!entry && (
         <label>
           {t.common.language}
-          <input
+          <LanguageSelect
             value={languageCode}
-            placeholder="de"
-            maxLength={2}
+            onChange={setLanguageCode}
+            languages={availableLanguages(workspace?.languages ?? [], existingLanguages)}
             required
-            className="input--code"
-            onChange={(event) => setLanguageCode(event.target.value)}
           />
         </label>
       )}

@@ -159,3 +159,15 @@ export interface SimilarDesignation {
 }
 
 export type QueueScope = 'open' | 'mine' | 'all'
+
+/** A configured content language, in term-list column order. → D14 */
+export interface WorkspaceLanguage {
+  code: string
+  name: string
+  position: number
+}
+
+export interface Workspace {
+  name: string
+  languages: WorkspaceLanguage[]
+}

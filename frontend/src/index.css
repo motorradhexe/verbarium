@@ -520,3 +520,21 @@ details summary {
   align-self: flex-start;
   gap: 0.5rem;
 }
+
+/* --- Administration (accounts, languages, domains) ---------------------- */
+
+.notice {
+  color: var(--approved, inherit);
+}
+
+.language-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.app__user:hover {
+  color: inherit;
+}

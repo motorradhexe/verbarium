@@ -5,6 +5,7 @@ import { ApiError, api } from '../api/client'
 import type { Concept, Designation, TermEntry, TransitionAction } from '../api/types'
 import { useSession } from '../auth/SessionContext'
 import { Assignment } from '../components/Assignment'
+import { DomainEditor, RetireDialog } from '../components/ConceptControls'
 import { ErrorMessage, Loading } from '../components/Feedback'
 import { LifecycleBadge, StatusBadge } from '../components/StatusBadge'
 import { useI18n } from '../i18n'
@@ -312,6 +313,8 @@ export function ConceptDetail() {
   const [error, setError] = useState<unknown>(null)
   const [loading, setLoading] = useState(true)
   const [addingLanguage, setAddingLanguage] = useState(false)
+  const [retiring, setRetiring] = useState(false)
+  const [editingDomains, setEditingDomains] = useState(false)
   // The successor of a retired concept, so the page can name it instead of
   // showing its id.
   const [successor, setSuccessor] = useState<Concept | null>(null)
@@ -371,7 +374,8 @@ export function ConceptDetail() {
               <button
                 type="button"
                 className="button button--quiet"
-                onClick={() => api.deprecateConcept(concept.id, null).then(load)}
+                onClick={() => setRetiring(true)}
+                disabled={retiring}
               >
                 {t.concept.deprecate}
               </button>
@@ -388,6 +392,17 @@ export function ConceptDetail() {
         )}
       </div>
 
+      {retiring && (
+        <RetireDialog
+          concept={concept}
+          onCancel={() => setRetiring(false)}
+          onDone={() => {
+            setRetiring(false)
+            void load()
+          }}
+        />
+      )}
+
       <p className="muted small">{t.concept.rollupHint}</p>
 
       <p>
@@ -395,7 +410,29 @@ export function ConceptDetail() {
         {concept.domains.length > 0
           ? concept.domains.map((domain) => domain.name).join(', ')
           : t.concept.noDomains}
+        {can('editor') && !editingDomains && (
+          <>
+            {' '}
+            <button
+              type="button"
+              className="button button--quiet"
+              onClick={() => setEditingDomains(true)}
+            >
+              {t.concept.editDomains}
+            </button>
+          </>
+        )}
       </p>
+      {editingDomains && (
+        <DomainEditor
+          concept={concept}
+          onCancel={() => setEditingDomains(false)}
+          onSaved={() => {
+            setEditingDomains(false)
+            void load()
+          }}
+        />
+      )}
 
       {concept.superseded_by_id && (
         <p>
@@ -417,6 +454,7 @@ export function ConceptDetail() {
         (addingLanguage ? (
           <EntryEditor
             conceptId={concept.id}
+            existingLanguages={concept.term_entries.map((entry) => entry.language_code)}
             onCancel={() => setAddingLanguage(false)}
             onSaved={() => {
               setAddingLanguage(false)
@@ -424,9 +462,11 @@ export function ConceptDetail() {
             }}
           />
         ) : (
-          <button type="button" className="button" onClick={() => setAddingLanguage(true)}>
-            {t.concept.addLanguage}
-          </button>
+          <div>
+            <button type="button" className="button" onClick={() => setAddingLanguage(true)}>
+              {t.concept.addLanguage}
+            </button>
+          </div>
         ))}
     </div>
   )

@@ -18,7 +18,10 @@ export function ErrorMessage({ error }: { error: unknown }) {
   if (!error) return null
 
   let message = t.errors.generic
-  if (error instanceof ApiError) {
+  if (typeof error === 'string') {
+    // Already worded for the reader, e.g. a localised conflict.
+    message = error
+  } else if (error instanceof ApiError) {
     message = error.detail || (error.isForbidden ? t.errors.forbidden : t.errors.generic)
   } else if (error instanceof TypeError) {
     // fetch rejects with a TypeError when it cannot reach the server at all.
