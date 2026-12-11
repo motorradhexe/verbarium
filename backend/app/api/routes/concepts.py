@@ -104,12 +104,12 @@ def create_concept(request: ConceptCreate, db: DbSession, user: CurrentUser) -> 
         concept = concept_service.create_concept(db, request, user)
     except concept_service.UnknownDomain as unknown:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"No such domain: {unknown}",
         ) from None
     except term_service.UnknownLanguage as unknown:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"{unknown} is not a configured content language",
         ) from None
 
@@ -144,7 +144,7 @@ def update_concept(
         ) from None
     except concept_service.UnknownDomain as unknown:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"No such domain: {unknown}",
         ) from None
 
@@ -165,12 +165,12 @@ def deprecate_concept(
         concept_service.deprecate(db, concept, request.superseded_by_id, user)
     except concept_service.SuccessorMustDiffer:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="A concept cannot supersede itself",
         ) from None
     except concept_service.UnknownSuccessor as unknown:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"No such successor concept: {unknown}",
         ) from None
 
@@ -214,7 +214,7 @@ def add_term(
         entry = term_service.create_term(db, concept, request, user)
     except term_service.UnknownLanguage as unknown:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"{unknown} is not a configured content language",
         ) from None
     except term_service.LanguageAlreadyPresent as present:

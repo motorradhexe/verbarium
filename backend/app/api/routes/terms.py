@@ -107,7 +107,7 @@ def transition_term(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(refusal)) from None
     except (workflow.CommentRequired, workflow.IncompleteEntry) as refusal:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(refusal)
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(refusal)
         ) from None
 
     return present_term(entry, user)
@@ -128,7 +128,7 @@ def assign_term(
         term_service.assign(db, entry, request.assignee_id, user)
     except term_service.UnknownAssignee as unknown:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"No such active account: {unknown}",
         ) from None
 
