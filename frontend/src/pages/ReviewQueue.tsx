@@ -38,7 +38,7 @@ export function ReviewQueue() {
         <p className="muted">{t.queue.intro}</p>
       </div>
 
-      <label className="row">
+      <label className="inline-field">
         {t.queue.scope}
         <select value={scope} onChange={(event) => setScope(event.target.value as QueueScope)}>
           {SCOPES.map((option) => (

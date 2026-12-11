@@ -440,11 +440,11 @@ details summary {
   display: flex;
   gap: 0.5rem;
   align-items: center;
-  flex-wrap: wrap;
 }
 
 .designation__main label:first-child {
-  flex: 1 1 12rem;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .designation__main input {
@@ -511,4 +511,12 @@ details summary {
   flex-direction: row;
   align-items: center;
   gap: 0.4rem;
+}
+
+.inline-field {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  align-self: flex-start;
+  gap: 0.5rem;
 }
