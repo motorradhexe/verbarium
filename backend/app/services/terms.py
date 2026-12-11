@@ -1,11 +1,12 @@
 """Term entry operations."""
 
 import uuid
+from enum import StrEnum
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.core.text import build_search_text
+from app.core.text import build_search_text, normalise
 from app.models.concept import Concept
 from app.models.enums import HistoryEntityType, TermStatus, UsageStatus
 from app.models.history import ReviewComment
@@ -232,3 +233,84 @@ def comments_for(db: Session, entry: TermEntry) -> list[ReviewComment]:
             .order_by(ReviewComment.created_at.desc())
         )
     )
+
+
+class QueueScope(StrEnum):
+    """Which part of the review queue to show. → D2, D12"""
+
+    #: Unclaimed work plus what I claimed — the default, so parallel
+    #: reviewers do not trip over each other's entries.
+    OPEN = "open"
+    MINE = "mine"
+    ALL = "all"
+
+
+def review_queue(db: Session, user: User, scope: QueueScope) -> list[TermEntry]:
+    """Entries the user's role can act on now, oldest first. → D12"""
+    statuses = workflow.reviewable_statuses(user.role)
+    if not statuses:
+        return []
+
+    statement = select(TermEntry).where(TermEntry.status.in_(statuses))
+    if scope is QueueScope.OPEN:
+        statement = statement.where(
+            or_(TermEntry.assignee_id.is_(None), TermEntry.assignee_id == user.id)
+        )
+    elif scope is QueueScope.MINE:
+        statement = statement.where(TermEntry.assignee_id == user.id)
+
+    return list(db.scalars(statement.order_by(TermEntry.updated_at.asc()).limit(200)))
+
+
+#: Below this, "similar" matches almost everything.
+SIMILAR_MIN_LENGTH = 3
+
+
+def find_similar(
+    db: Session,
+    text: str,
+    language: str | None = None,
+    exclude_entry_id: uuid.UUID | None = None,
+    limit: int = 10,
+) -> list[tuple[TermEntry, Designation]]:
+    """Existing designations that resemble `text` — the duplicate hint. → D12
+
+    Includes entries in progress, since a duplicate in review is still a
+    duplicate (D10). Same normalisation as search (D16): case and diacritics
+    do not matter, and either text may contain the other — "Espresso" warns
+    about "Espresso doppio" and the other way round.
+
+    Candidates come from the stored search text: an entry qualifies if it
+    contains any word of the input. A text containing the input contains its
+    words, and a shorter existing designation shows up when it is a whole word
+    of the input ("Espresso" for "Espresso doppio"). One that is only part of
+    a word is not found — the price of filtering in the database rather than
+    scanning every entry. The exact containment check
+    per designation follows here, since designation text is not stored
+    normalised.
+    """
+    needle = normalise(text.strip())
+    if len(needle) < SIMILAR_MIN_LENGTH:
+        return []
+
+    words = {word for word in needle.split() if len(word) >= SIMILAR_MIN_LENGTH} or {needle}
+    statement = select(TermEntry).where(
+        or_(*(TermEntry.search_text.like(f"%{word}%") for word in words))
+    )
+    if language:
+        statement = statement.where(TermEntry.language_code == language.lower())
+    if exclude_entry_id is not None:
+        statement = statement.where(TermEntry.id != exclude_entry_id)
+
+    matches: list[tuple[TermEntry, Designation]] = []
+    for entry in db.scalars(statement.order_by(TermEntry.term)):
+        for item in entry.designations:
+            candidate = normalise(item.text)
+            if len(candidate) < SIMILAR_MIN_LENGTH:
+                continue
+            if needle in candidate or candidate in needle:
+                matches.append((entry, item))
+                break
+        if len(matches) >= limit:
+            break
+    return matches

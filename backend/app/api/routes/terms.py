@@ -1,8 +1,9 @@
 """Term entries: editing, the workflow, assignment, history."""
 
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.api.deps import CurrentUser, DbSession, require_role
 from app.api.presenters import present_term
@@ -13,6 +14,7 @@ from app.schemas.term import (
     AssignRequest,
     ChangeHistoryRead,
     ReviewCommentRead,
+    SimilarDesignation,
     TermEntryRead,
     TermEntryUpdate,
     TransitionRequest,
@@ -45,6 +47,50 @@ def _may_edit(entry: TermEntry, user: User) -> bool:
     if user.role.can_act_as(Role.EDITOR):
         return True
     return entry.created_by_id == user.id and entry.status is TermStatus.DRAFT
+
+
+@router.get(
+    "/similar",
+    response_model=list[SimilarDesignation],
+    summary="Existing designations resembling a text — the duplicate hint",
+)
+def similar_terms(
+    db: DbSession,
+    _user: CurrentUser,
+    text: Annotated[str, Query(max_length=500)],
+    language: Annotated[str | None, Query(max_length=2)] = None,
+    exclude_term_id: Annotated[
+        uuid.UUID | None, Query(description="The entry being edited, so it does not match itself")
+    ] = None,
+) -> list[SimilarDesignation]:
+    """Declared before `/{term_id}`, which would otherwise claim the path."""
+    return [
+        SimilarDesignation(
+            term_entry_id=entry.id,
+            concept_id=entry.concept_id,
+            language_code=entry.language_code,
+            term=entry.term,
+            matched=item.text,
+            usage_status=item.usage_status,
+            status=entry.status,
+        )
+        for entry, item in term_service.find_similar(db, text, language, exclude_term_id)
+    ]
+
+
+@router.get(
+    "/review-queue",
+    response_model=list[TermEntryRead],
+    summary="What the signed-in user's role can review now",
+    dependencies=[CanReview],
+)
+def review_queue(
+    db: DbSession,
+    user: CurrentUser,
+    scope: term_service.QueueScope = term_service.QueueScope.OPEN,
+) -> list[TermEntryRead]:
+    """Defaults to unclaimed work plus the caller's own, oldest first. → D2, D12"""
+    return [present_term(entry, user) for entry in term_service.review_queue(db, user, scope)]
 
 
 @router.get("/{term_id}", response_model=TermEntryRead, summary="One term entry")

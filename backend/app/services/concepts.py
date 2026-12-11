@@ -2,8 +2,10 @@
 
 import uuid
 from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, time, timedelta
+from enum import StrEnum
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.text import normalise
@@ -16,6 +18,13 @@ from app.schemas.concept import ConceptCreate, ConceptUpdate
 from app.services import history, terms
 
 TRACKED_FIELDS = ["lifecycle", "superseded_by_id"]
+
+
+class DateField(StrEnum):
+    """Which date the term list's date range applies to. → D13"""
+
+    CHANGED = "changed"
+    CREATED = "created"
 
 
 class UnknownDomain(Exception):
@@ -46,7 +55,14 @@ class ConceptFilters:
     statuses: list[TermStatus] = field(default_factory=list)
     domain_ids: list[uuid.UUID] = field(default_factory=list)
     assignee_id: uuid.UUID | None = None
+    #: Entries this user created — "my proposals". → D12
+    created_by_id: uuid.UUID | None = None
     lifecycle: ConceptLifecycle | None = None
+    #: Whether the date range applies to creation or to the last change. → D13
+    date_field: DateField = DateField.CHANGED
+    #: Inclusive whole days, UTC.
+    date_from: date | None = None
+    date_to: date | None = None
     limit: int = 50
     offset: int = 0
 
@@ -203,6 +219,53 @@ def delete_concept(db: Session, concept: Concept) -> None:
     db.commit()
 
 
+def _day_bounds(filters: ConceptFilters) -> tuple[datetime | None, datetime | None]:
+    """The range as UTC instants: from the start of the first day to the start
+    of the day after the last, so `date_to` includes its whole day."""
+    start = (
+        datetime.combine(filters.date_from, time.min, tzinfo=UTC)
+        if filters.date_from
+        else None
+    )
+    end = (
+        datetime.combine(filters.date_to + timedelta(days=1), time.min, tzinfo=UTC)
+        if filters.date_to
+        else None
+    )
+    return start, end
+
+
+def _within(column, start: datetime | None, end: datetime | None) -> list:
+    conditions = []
+    if start is not None:
+        conditions.append(column >= start)
+    if end is not None:
+        conditions.append(column < end)
+    return conditions
+
+
+def _apply_date_range(statement, filters: ConceptFilters):
+    """Created or changed within the range. → D13
+
+    "Changed" counts the concept and any of its entries: editing a German
+    definition is a change to the concept as far as anyone browsing is
+    concerned, but it does not touch the concept row.
+    """
+    start, end = _day_bounds(filters)
+    if start is None and end is None:
+        return statement
+
+    if filters.date_field is DateField.CREATED:
+        return statement.where(*_within(Concept.created_at, start, end))
+
+    return statement.where(
+        or_(
+            and_(*_within(Concept.updated_at, start, end)),
+            Concept.term_entries.any(and_(*_within(TermEntry.updated_at, start, end))),
+        )
+    )
+
+
 def _apply_filters(statement, filters: ConceptFilters):
     if filters.lifecycle is not None:
         statement = statement.where(Concept.lifecycle == filters.lifecycle)
@@ -219,6 +282,8 @@ def _apply_filters(statement, filters: ConceptFilters):
         entry_conditions.append(TermEntry.status.in_(filters.statuses))
     if filters.assignee_id is not None:
         entry_conditions.append(TermEntry.assignee_id == filters.assignee_id)
+    if filters.created_by_id is not None:
+        entry_conditions.append(TermEntry.created_by_id == filters.created_by_id)
     if filters.query:
         # Both sides normalised, so `Grosse` finds `Große`. → D16
         pattern = f"%{normalise(filters.query)}%"
@@ -226,6 +291,8 @@ def _apply_filters(statement, filters: ConceptFilters):
 
     if entry_conditions:
         statement = statement.where(Concept.term_entries.any(*entry_conditions))
+
+    statement = _apply_date_range(statement, filters)
 
     if filters.missing_language:
         statement = statement.where(

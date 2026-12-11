@@ -1,6 +1,7 @@
 """Concepts, their term entries, and the term list."""
 
 import uuid
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -46,6 +47,16 @@ StatusFilter = Annotated[list[TermStatus] | None, Query(alias="status")]
 DomainFilter = Annotated[list[uuid.UUID] | None, Query()]
 AssigneeFilter = Annotated[uuid.UUID | None, Query()]
 LifecycleFilter = Annotated[ConceptLifecycle | None, Query()]
+CreatedByFilter = Annotated[
+    uuid.UUID | None,
+    Query(description="Only concepts with an entry this user created — 'my proposals'"),
+]
+DateFieldFilter = Annotated[
+    concept_service.DateField,
+    Query(description="Whether the date range applies to the last change or to creation"),
+]
+DateFrom = Annotated[date | None, Query(description="First day of the range, inclusive (UTC)")]
+DateTo = Annotated[date | None, Query(description="Last day of the range, inclusive (UTC)")]
 PageLimit = Annotated[int, Query(ge=1, le=200)]
 PageOffset = Annotated[int, Query(ge=0)]
 
@@ -68,6 +79,10 @@ def list_concepts(
     domain_id: DomainFilter = None,
     assignee_id: AssigneeFilter = None,
     lifecycle: LifecycleFilter = None,
+    created_by_id: CreatedByFilter = None,
+    date_field: DateFieldFilter = concept_service.DateField.CHANGED,
+    date_from: DateFrom = None,
+    date_to: DateTo = None,
     limit: PageLimit = 50,
     offset: PageOffset = 0,
 ) -> ConceptPage:
@@ -79,6 +94,10 @@ def list_concepts(
         domain_ids=domain_id or [],
         assignee_id=assignee_id,
         lifecycle=lifecycle,
+        created_by_id=created_by_id,
+        date_field=date_field,
+        date_from=date_from,
+        date_to=date_to,
         limit=limit,
         offset=offset,
     )

@@ -182,3 +182,17 @@ def rollup_status(entries: list[TermEntry]) -> TermStatus | None:
         return TermStatus.REJECTED
 
     return min(considered, key=lambda entry: ROLLUP_ORDER.index(entry.status)).status
+
+
+def reviewable_statuses(role: Role) -> frozenset[TermStatus]:
+    """Statuses in which `role` can take a review step — every transition
+    except submitting, which is the author's, not the reviewer's. The review
+    queue shows exactly these, so it never offers work the role cannot do and
+    never needs rules of its own. → D12"""
+    statuses: set[TermStatus] = set()
+    for transition in TRANSITIONS.values():
+        if transition.action is Action.SUBMIT:
+            continue
+        if role.can_act_as(transition.minimum_role):
+            statuses |= transition.from_statuses
+    return frozenset(statuses)

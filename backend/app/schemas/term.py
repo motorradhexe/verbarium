@@ -168,3 +168,17 @@ class ChangeHistoryRead(BaseModel):
     new_value: str | None
     changed_by_id: uuid.UUID
     changed_at: UtcDatetime
+
+
+class SimilarDesignation(BaseModel):
+    """An existing designation resembling what is being typed. → D12"""
+
+    term_entry_id: uuid.UUID
+    concept_id: uuid.UUID
+    language_code: str
+    #: The entry's preferred term, to name the concept.
+    term: str
+    #: The designation that matched, and how it may be used.
+    matched: str
+    usage_status: UsageStatus
+    status: TermStatus
