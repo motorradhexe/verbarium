@@ -149,7 +149,10 @@ function DesignationText({ item }: { item: Designation }) {
 function EntryPanel({ entry, onChanged }: { entry: TermEntry; onChanged: () => void }) {
   const { t } = useI18n()
   const groups = byUsage(entry.designations)
-  const { can } = useSession()
+  const { can, user } = useSession()
+  // Mirrors the backend: editors edit anything, a contributor their own draft.
+  const mayEdit =
+    can('editor') || (entry.created_by_id === user?.id && entry.status === 'draft')
   const [editing, setEditing] = useState(false)
   const [comments, setComments] = useState<Awaited<ReturnType<typeof api.termComments>>>([])
   const [history, setHistory] = useState<Awaited<ReturnType<typeof api.termHistory>>>([])
@@ -189,7 +192,7 @@ function EntryPanel({ entry, onChanged }: { entry: TermEntry; onChanged: () => v
               {entry.origin === 'ai' ? t.entry.originAi : t.entry.originImport}
             </span>
           )}
-          {can('editor') && (
+          {mayEdit && (
             <button type="button" className="button button--quiet" onClick={() => setEditing(true)}>
               {t.entry.edit}
             </button>
@@ -309,12 +312,21 @@ export function ConceptDetail() {
   const [error, setError] = useState<unknown>(null)
   const [loading, setLoading] = useState(true)
   const [addingLanguage, setAddingLanguage] = useState(false)
+  // The successor of a retired concept, so the page can name it instead of
+  // showing its id.
+  const [successor, setSuccessor] = useState<Concept | null>(null)
 
   const load = useCallback(async () => {
     if (!id) return
     setLoading(true)
     try {
-      setConcept(await api.getConcept(id))
+      const loaded = await api.getConcept(id)
+      setConcept(loaded)
+      setSuccessor(
+        loaded.superseded_by_id
+          ? await api.getConcept(loaded.superseded_by_id).catch(() => null)
+          : null,
+      )
       setError(null)
     } catch (failure) {
       setError(failure)
@@ -388,7 +400,9 @@ export function ConceptDetail() {
       {concept.superseded_by_id && (
         <p>
           <strong>{t.concept.supersededBy}:</strong>{' '}
-          <Link to={`/concepts/${concept.superseded_by_id}`}>{concept.superseded_by_id}</Link>
+          <Link to={`/concepts/${concept.superseded_by_id}`}>
+            {(successor && conceptTitle(successor.term_entries, locale)) ?? t.list.concept}
+          </Link>
         </p>
       )}
 
