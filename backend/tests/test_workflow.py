@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Language, TermStatus
 from app.models.enums import Role
-from tests.conftest import patch_term
+from tests.conftest import entry_json, patch_term
 
 
 @pytest.fixture
@@ -27,7 +27,7 @@ def languages(db: Session) -> list[Language]:
 def make_concept(client: TestClient, term: str = "Espresso", **term_fields) -> dict:
     response = client.post(
         "/api/concepts",
-        json={"terms": [{"language_code": "de", "term": term, **term_fields}]},
+        json={"terms": [{**entry_json("de", term), **term_fields}]},
     )
     assert response.status_code == 201, response.text
     return response.json()
@@ -64,7 +64,7 @@ class TestCreation:
         as_role(Role.CONTRIBUTOR)
 
         assert client.post(
-            "/api/concepts", json={"terms": [{"language_code": "de", "term": "Crema"}]}
+            "/api/concepts", json={"terms": [entry_json("de", "Crema")]}
         ).status_code == 201
 
     def test_a_viewer_may_not(self, client: TestClient, as_role, languages):
@@ -76,7 +76,7 @@ class TestCreation:
         as_role(Role.EDITOR)
 
         response = client.post(
-            "/api/concepts", json={"terms": [{"language_code": "fr", "term": "Café"}]}
+            "/api/concepts", json={"terms": [entry_json("fr", "Café")]}
         )
 
         assert response.status_code == 422
@@ -86,7 +86,7 @@ class TestCreation:
     ):
         """The concept and its entries are created in one transaction."""
         as_role(Role.EDITOR)
-        client.post("/api/concepts", json={"terms": [{"language_code": "fr", "term": "Café"}]})
+        client.post("/api/concepts", json={"terms": [entry_json("fr", "Café")]})
 
         assert client.get("/api/concepts").json()["total"] == 0
 
@@ -231,7 +231,7 @@ class TestPerLanguageStatus:
         concept = make_concept(client, definition="Ein kurzer, starker Kaffee.")
         client.post(
             f"/api/concepts/{concept['id']}/terms",
-            json={"language_code": "en", "term": "Espresso", "definition": "Short strong coffee."},
+            json={**entry_json("en", "Espresso"), "definition": "Short strong coffee."},
         )
         german = first_term(concept)
 
@@ -253,7 +253,7 @@ class TestPerLanguageStatus:
         concept = make_concept(client, definition="Ein kurzer, starker Kaffee.")
         client.post(
             f"/api/concepts/{concept['id']}/terms",
-            json={"language_code": "en", "term": "Espresso", "definition": "Short strong coffee."},
+            json={**entry_json("en", "Espresso"), "definition": "Short strong coffee."},
         )
         german = first_term(concept)
 
@@ -276,7 +276,7 @@ class TestPerLanguageStatus:
         concept = make_concept(client, definition="Ein kurzer, starker Kaffee.")
         english = client.post(
             f"/api/concepts/{concept['id']}/terms",
-            json={"language_code": "en", "term": "Espresso", "definition": "Short strong coffee."},
+            json={**entry_json("en", "Espresso"), "definition": "Short strong coffee."},
         ).json()["id"]
 
         advance_to_review(client, as_role, english)

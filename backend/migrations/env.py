@@ -51,10 +51,29 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
     """Run migrations against the configured database."""
     with engine.connect() as connection:
+        sqlite = connection.dialect.name == "sqlite"
+        if sqlite:
+            # Batch mode rebuilds a table by copying it and dropping the
+            # original. With foreign keys on — the engine enables them for
+            # the app — that drop fires ON DELETE CASCADE in every referencing
+            # table: rebuilding term_entries would delete all review comments.
+            # SQLite's documented procedure for schema changes turns them off
+            # and checks afterwards. Must happen outside a transaction; the
+            # PRAGMA is a no-op inside one.
+            connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+            connection.commit()
+
         _configure(connection=connection)
 
         with context.begin_transaction():
             context.run_migrations()
+
+        if sqlite:
+            violations = connection.exec_driver_sql("PRAGMA foreign_key_check").all()
+            connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+            connection.commit()
+            if violations:
+                raise RuntimeError(f"Migration left broken foreign keys: {violations}")
 
 
 if context.is_offline_mode():

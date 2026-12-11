@@ -1,6 +1,7 @@
 # Environment
 .env
 .env.local
+.env.prod
 
 # Python
 __pycache__/
@@ -29,3 +30,7 @@ npm-debug.log*
 .idea/
 .vscode/
 *.tsbuildinfo
+
+# Build output from `uv sync --no-editable`
+build/
+site/

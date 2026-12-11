@@ -12,20 +12,27 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend (${{ matrix.database }})
+    name: Backend (${{ matrix.database }}, Python ${{ matrix.python }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         database: [sqlite, postgres]
+        python: ["3.13"]
+        # The image runs 3.13; 3.14 is checked once so the next upgrade holds
+        # no surprises.
+        include:
+          - database: sqlite
+            python: "3.14"
+    env:
+      UV_PYTHON: ${{ matrix.python }}
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v7
+      - uses: astral-sh/setup-uv@v7
         with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: backend/pyproject.toml
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
 
       - name: Start PostgreSQL
         if: matrix.database == 'postgres'
@@ -37,7 +44,7 @@ jobs:
             -p 5432:5432 \
             --health-cmd "pg_isready -U verbarium" \
             --health-interval 5s --health-timeout 5s --health-retries 10 \
-            postgres:16-alpine
+            postgres:18-alpine
           for _ in $(seq 1 30); do
             status=$(docker inspect -f '{{.State.Health.Status}}' verbarium-postgres)
             [ "$status" = "healthy" ] && exit 0
@@ -49,11 +56,13 @@ jobs:
 
       - name: Install
         working-directory: backend
-        run: pip install -e ".[dev]"
+        # --frozen fails if uv.lock no longer matches pyproject.toml, so a
+        # dependency change cannot land without its lockfile update.
+        run: uv sync --frozen --extra dev
 
       - name: Lint
         working-directory: backend
-        run: ruff check .
+        run: uv run ruff check .
 
       - name: Migrations apply, roll back, and re-apply
         working-directory: backend
@@ -61,16 +70,16 @@ jobs:
           VERBARIUM_DB_BACKEND: ${{ matrix.database }}
           VERBARIUM_POSTGRES_HOST: localhost
         run: |
-          alembic upgrade head
-          alembic downgrade base
-          alembic upgrade head
+          uv run alembic upgrade head
+          uv run alembic downgrade base
+          uv run alembic upgrade head
 
       - name: Test
         working-directory: backend
         env:
           VERBARIUM_DB_BACKEND: ${{ matrix.database }}
           VERBARIUM_POSTGRES_HOST: localhost
-        run: pytest -q
+        run: uv run pytest -q
 
   runtime-dependencies:
     # The backend job installs the dev extras, and so does every developer.
@@ -81,15 +90,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v7
 
       - name: Install without the dev extras
+        # The same command the image runs, into a venv outside the checkout.
         working-directory: backend
-        run: |
-          python -m venv /tmp/runtime-check
-          /tmp/runtime-check/bin/pip install .
+        env:
+          UV_PROJECT_ENVIRONMENT: /tmp/runtime-check
+        run: uv sync --frozen --no-dev --no-editable
 
       - name: The app imports with only its declared dependencies
         # From /tmp, so this exercises the installed package rather than the
@@ -116,6 +124,10 @@ jobs:
       - name: Install
         working-directory: frontend
         run: npm ci
+
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint
 
       - name: Test
         working-directory: frontend
@@ -210,3 +222,75 @@ jobs:
       - name: Tear down
         if: always()
         run: docker compose --profile postgres down -v
+
+  production-stack:
+    name: Production stack (${{ matrix.database }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, postgres]
+    env:
+      COMPOSE: docker compose -f docker-compose.prod.yml --env-file .env.prod
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Write .env.prod from the example
+        # Plain HTTP: no domain, so Caddy does not ask for a certificate.
+        # High host ports, because a hosted runner may already have 80 or
+        # 443 taken. Everything else is the documented production setup.
+        run: |
+          cp .env.prod.example .env.prod
+          sed -i 's/^VERBARIUM_SITE_ADDRESS=.*/VERBARIUM_SITE_ADDRESS=:80/' .env.prod
+          sed -i 's/^VERBARIUM_HTTP_PORT=.*/VERBARIUM_HTTP_PORT=8080/; s/^VERBARIUM_HTTPS_PORT=.*/VERBARIUM_HTTPS_PORT=8443/' .env.prod
+          sed -i "s/^VERBARIUM_POSTGRES_PASSWORD=.*/VERBARIUM_POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env.prod
+          if [ "${{ matrix.database }}" = "sqlite" ]; then
+            sed -i 's/^COMPOSE_PROFILES=.*//; s/^VERBARIUM_DB_BACKEND=.*/VERBARIUM_DB_BACKEND=sqlite/' .env.prod
+          fi
+
+      - name: Start the stack
+        run: $COMPOSE up -d --build
+
+      - name: Wait for Caddy and the backend
+        run: |
+          for _ in $(seq 1 90); do
+            if curl -fsS http://localhost:8080/health -o health.json; then
+              cat health.json
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "The stack never answered on port 8080" >&2
+          exit 1
+
+      - name: Migrations ran as their own step and succeeded
+        run: |
+          test "$($COMPOSE ps -a --format '{{.ExitCode}}' migrate)" = "0"
+          curl -fsS http://localhost:8080/api/setup | jq -e '.completed == false'
+
+      - name: Backend runs in production mode on the expected database
+        run: |
+          jq -e '.environment == "production"' health.json
+          jq -e '.database.backend == "${{ matrix.database }}"' health.json
+          jq -e '.database.connected == true' health.json
+
+      - name: Caddy serves the built app and its client-side routes
+        run: |
+          curl -fsS http://localhost:8080/ | grep -q "<title>Verbarium</title>"
+          curl -fsS http://localhost:8080/concepts/any-id | grep -q "<title>Verbarium</title>"
+          curl -fsSI http://localhost:8080/ | grep -qi "x-content-type-options: nosniff"
+
+      - name: An insecure production configuration is refused
+        run: |
+          if $COMPOSE run --rm --no-deps -e VERBARIUM_SESSION_COOKIE_SECURE=false migrate; then
+            echo "The backend started with an insecure cookie in production" >&2
+            exit 1
+          fi
+
+      - name: Container logs
+        if: failure()
+        run: $COMPOSE logs --no-color
+
+      - name: Tear down
+        if: always()
+        run: $COMPOSE down -v

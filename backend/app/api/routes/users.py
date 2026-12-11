@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.api.deps import DbSession, require_admin
 from app.models.user import User
 from app.schemas.auth import UserProfile
-from app.schemas.user import UserCreateRequest, UserUpdateRequest
+from app.schemas.user import PasswordResetRequest, UserCreateRequest, UserUpdateRequest
 from app.services import users as user_service
 
 router = APIRouter(prefix="/users", tags=["users"], dependencies=[Depends(require_admin)])
@@ -51,3 +51,15 @@ def update_user(
             status_code=status.HTTP_409_CONFLICT,
             detail="This is the last active Admin — promote another account first",
         ) from None
+
+
+@router.post(
+    "/{user_id}/password",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Set a new password for an account",
+)
+def reset_password(user_id: uuid.UUID, request: PasswordResetRequest, db: DbSession) -> None:
+    user = user_service.get_user(db, user_id)
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such account")
+    user_service.reset_password(db, user, request.new_password)

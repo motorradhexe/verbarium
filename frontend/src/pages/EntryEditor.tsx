@@ -1,60 +1,62 @@
 import { useState, type FormEvent } from 'react'
 
 import { ApiError, api } from '../api/client'
-import type { TermEntry } from '../api/types'
+import type { DesignationFields, TermEntry } from '../api/types'
 import { useSession } from '../auth/SessionContext'
+import { DesignationList } from '../components/DesignationList'
+import { DuplicateHint } from '../components/DuplicateHint'
+import { LanguageSelect } from '../components/LanguageSelect'
+import { availableLanguages } from '../workspace/languages'
+import { useWorkspace } from '../workspace/useWorkspace'
 import { ErrorMessage } from '../components/Feedback'
 import { useI18n } from '../i18n'
-
-/** Comma-separated input to a list, and back.
- *
- *  Exported for the tests: the round trip is where whitespace and stray
- *  separators cause empty entries to creep into synonyms.
- */
-export function parseList(value: string): string[] {
-  return value
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean)
-}
-
-export function formatList(items: string[]): string {
-  return items.join(', ')
-}
+import {
+  checkDesignations,
+  emptyDesignation,
+  fromStored,
+  toPayload,
+  type DesignationProblem,
+} from './designations'
 
 interface Props {
   /** Given when editing an existing entry. */
   entry?: TermEntry
   /** Given when adding a language to a concept. */
   conceptId?: string
+  /** Languages the concept already has, left out of the choice. */
+  existingLanguages?: string[]
   onCancel: () => void
   onSaved: () => void
 }
 
-export function EntryEditor({ entry, conceptId, onCancel, onSaved }: Props) {
+export function EntryEditor({ entry, conceptId, existingLanguages = [], onCancel, onSaved }: Props) {
   const { t } = useI18n()
   const { can } = useSession()
   const [languageCode, setLanguageCode] = useState(entry?.language_code ?? '')
-  const [term, setTerm] = useState(entry?.term ?? '')
+  const workspace = useWorkspace()
+  const [designations, setDesignations] = useState<DesignationFields[]>(() =>
+    entry ? fromStored(entry.designations) : [emptyDesignation('preferred')],
+  )
   const [definition, setDefinition] = useState(entry?.definition ?? '')
-  const [synonyms, setSynonyms] = useState(formatList(entry?.synonyms ?? []))
-  const [nogo, setNogo] = useState(formatList(entry?.nogo_alternatives ?? []))
   const [contextExample, setContextExample] = useState(entry?.context_example ?? '')
   const [source, setSource] = useState(entry?.source ?? '')
   const [notes, setNotes] = useState(entry?.notes ?? '')
   const [error, setError] = useState<unknown>(null)
+  const [problem, setProblem] = useState<DesignationProblem | null>(null)
   const [busy, setBusy] = useState(false)
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     setError(null)
+
+    const found = checkDesignations(designations)
+    setProblem(found)
+    if (found) return
     setBusy(true)
 
     const fields = {
-      term,
+      designations: toPayload(designations),
       definition: definition || null,
-      synonyms: parseList(synonyms),
-      nogo_alternatives: parseList(nogo),
       context_example: contextExample || null,
       source: source || null,
       // Only send notes when the role may see them — otherwise a viewer's
@@ -84,21 +86,21 @@ export function EntryEditor({ entry, conceptId, onCancel, onSaved }: Props) {
       {!entry && (
         <label>
           {t.common.language}
-          <input
+          <LanguageSelect
             value={languageCode}
-            placeholder="de"
-            maxLength={2}
+            onChange={setLanguageCode}
+            languages={availableLanguages(workspace?.languages ?? [], existingLanguages)}
             required
-            className="input--code"
-            onChange={(event) => setLanguageCode(event.target.value)}
           />
         </label>
       )}
 
-      <label>
-        {t.entry.term}
-        <input value={term} required onChange={(event) => setTerm(event.target.value)} />
-      </label>
+      <DesignationList value={designations} onChange={setDesignations} />
+      <DuplicateHint
+        text={designations.find((item) => item.usage_status === 'preferred')?.text ?? ''}
+        language={entry?.language_code ?? languageCode.trim().toLowerCase()}
+        excludeTermId={entry?.id}
+      />
 
       <label>
         {t.entry.definition}
@@ -107,18 +109,6 @@ export function EntryEditor({ entry, conceptId, onCancel, onSaved }: Props) {
           rows={3}
           onChange={(event) => setDefinition(event.target.value)}
         />
-      </label>
-
-      <label>
-        {t.entry.synonyms}
-        <input value={synonyms} onChange={(event) => setSynonyms(event.target.value)} />
-        <span className="muted small">{t.entry.listHint}</span>
-      </label>
-
-      <label>
-        {t.entry.nogo}
-        <input value={nogo} onChange={(event) => setNogo(event.target.value)} />
-        <span className="muted small">{t.entry.nogoHint} · {t.entry.listHint}</span>
       </label>
 
       <label>
@@ -142,7 +132,17 @@ export function EntryEditor({ entry, conceptId, onCancel, onSaved }: Props) {
         </label>
       )}
 
-      {conflict ? <p className="error" role="alert">{t.entry.savedConflict}</p> : <ErrorMessage error={error} />}
+      {problem ? (
+        <p className="error" role="alert">
+          {t.designation.problems[problem]}
+        </p>
+      ) : conflict ? (
+        <p className="error" role="alert">
+          {t.entry.savedConflict}
+        </p>
+      ) : (
+        <ErrorMessage error={error} />
+      )}
 
       <div className="row">
         <button type="submit" className="button" disabled={busy}>

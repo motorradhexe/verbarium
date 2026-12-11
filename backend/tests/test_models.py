@@ -156,8 +156,7 @@ class TestTermEntries:
         db.commit()
 
         entry = db.query(TermEntry).one()
-        assert entry.synonyms == []
-        assert entry.nogo_alternatives == []
+        assert entry.designations == []
         assert entry.custom_fields == {}
 
 

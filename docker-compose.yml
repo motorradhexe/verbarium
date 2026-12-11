@@ -1,4 +1,4 @@
-# Verbarium — development stack.
+# Verbarium — development stack. For a server, see docker-compose.prod.yml.
 #
 #   docker compose up                      backend + frontend, SQLite
 #   docker compose --profile postgres up    ... plus PostgreSQL
@@ -14,7 +14,7 @@ services:
     # The health check would not notice the difference — it only asks the
     # connection whether it works, not whether the schema is there.
     #
-    # Development convenience. A production deployment runs migrations as its
+    # Development convenience. docker-compose.prod.yml runs migrations as their
     # own step, where a failure stops the rollout instead of restarting a
     # container.
     command: >
@@ -52,6 +52,7 @@ services:
     restart: unless-stopped
 
   frontend:
+    # The Dockerfile's last stage, the Vite dev server.
     build: ./frontend
     environment:
       VITE_API_PROXY_TARGET: http://backend:8000
@@ -67,7 +68,7 @@ services:
     restart: unless-stopped
 
   db:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     profiles: ["postgres"]
     environment:
       POSTGRES_USER: ${VERBARIUM_POSTGRES_USER:-verbarium}
@@ -76,7 +77,10 @@ services:
     ports:
       - "${VERBARIUM_POSTGRES_PORT:-5432}:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      # From PostgreSQL 18 the image keeps its data in a versioned
+      # subdirectory (/var/lib/postgresql/18/docker), so the volume mounts one
+      # level up. That also lets a later major upgrade (pg_upgrade) see both.
+      - postgres_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${VERBARIUM_POSTGRES_USER:-verbarium}"]
       interval: 10s

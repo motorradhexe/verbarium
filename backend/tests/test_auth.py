@@ -385,3 +385,102 @@ class TestUserManagement:
 
         assert "password_hash" not in body
         assert "$argon2id$" not in body
+
+
+class TestLoginThrottle:
+    """Password guessing against one account is slowed down. → D22"""
+
+    def _fail(self, client: TestClient, email: str):
+        return client.post("/api/auth/login", json={"email": email, "password": "wrong-guess"})
+
+    def _limit(self) -> int:
+        return get_settings().login_max_failures
+
+    def test_repeated_failures_lock_the_address(self, client: TestClient, admin: User):
+        for _ in range(self._limit()):
+            assert self._fail(client, admin.email).status_code == 401
+
+        locked = self._fail(client, admin.email)
+
+        assert locked.status_code == 429
+        assert int(locked.headers["Retry-After"]) > 0
+
+    def test_a_locked_address_refuses_even_the_right_password(
+        self, client: TestClient, admin: User
+    ):
+        """Otherwise the lockout would confirm a correct guess."""
+        for _ in range(self._limit()):
+            self._fail(client, admin.email)
+
+        response = client.post(
+            "/api/auth/login", json={"email": admin.email, "password": ADMIN_PASSWORD}
+        )
+
+        assert response.status_code == 429
+        assert COOKIE not in response.cookies
+
+    def test_unknown_addresses_lock_the_same_way(self, client: TestClient):
+        """A lockout only for real accounts would enumerate them."""
+        for _ in range(self._limit()):
+            self._fail(client, "nobody@example.org")
+
+        assert self._fail(client, "nobody@example.org").status_code == 429
+
+    def test_the_lock_applies_regardless_of_case(self, client: TestClient, admin: User):
+        for _ in range(self._limit()):
+            self._fail(client, admin.email.upper())
+
+        assert self._fail(client, admin.email).status_code == 429
+
+    def test_other_addresses_are_unaffected(
+        self, client: TestClient, admin: User, viewer: User
+    ):
+        for _ in range(self._limit()):
+            self._fail(client, viewer.email)
+
+        sign_in(client, admin.email, ADMIN_PASSWORD)
+
+    def test_a_successful_sign_in_resets_the_count(self, client: TestClient, admin: User):
+        for _ in range(self._limit() - 1):
+            self._fail(client, admin.email)
+        sign_in(client, admin.email, ADMIN_PASSWORD)
+
+        for _ in range(self._limit() - 1):
+            assert self._fail(client, admin.email).status_code == 401
+
+
+class TestLoginThrottleWindow:
+    """The window itself, with a clock the test controls."""
+
+    def _throttle(self):
+        from app.core.throttle import LoginThrottle
+
+        now = [1000.0]
+        return LoginThrottle(max_failures=3, window_seconds=60, clock=lambda: now[0]), now
+
+    def test_below_the_limit_attempts_are_allowed(self):
+        throttle, _ = self._throttle()
+        throttle.record_failure("a")
+        throttle.record_failure("a")
+
+        assert throttle.retry_after("a") is None
+
+    def test_the_lock_lifts_when_the_oldest_failure_leaves_the_window(self):
+        throttle, now = self._throttle()
+        for offset in (0, 10, 20):
+            now[0] = 1000.0 + offset
+            throttle.record_failure("a")
+
+        assert throttle.retry_after("a") == 41  # 60 s after the first, from t=20
+
+        now[0] = 1060.0
+        assert throttle.retry_after("a") is None
+
+    def test_old_failures_are_forgotten(self):
+        throttle, now = self._throttle()
+        throttle.record_failure("a")
+        throttle.record_failure("a")
+        now[0] += 61
+        throttle.record_failure("a")
+
+        assert throttle.retry_after("a") is None

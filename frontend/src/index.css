@@ -413,3 +413,128 @@ details summary {
     grid-template-columns: 1fr;
   }
 }
+
+/* --- Designations (D20) ------------------------------------------------- */
+
+.designation {
+  border-left: 3px solid var(--line);
+  padding-left: 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.designation--preferred {
+  border-left-color: var(--approved);
+}
+
+.designation--deprecated {
+  border-left-color: var(--proposed);
+}
+
+.designation--forbidden {
+  border-left-color: var(--danger);
+}
+
+.designation__main {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.designation__main label:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.designation__main input {
+  width: 100%;
+}
+
+.designation__details summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+}
+
+.designation__details[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+.designation__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.designation-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.designation-note {
+  display: block;
+  color: var(--ink-muted);
+}
+
+/* --- Duplicate hint, assignment (D12, D2) ------------------------------ */
+
+.hint {
+  border: 1px solid var(--proposed);
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+}
+
+.hint ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.assignment {
+  gap: 0.4rem;
+}
+
+.assignment__mine {
+  font-weight: 600;
+}
+
+.filters__check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.inline-field {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  align-self: flex-start;
+  gap: 0.5rem;
+}
+
+/* --- Administration (accounts, languages, domains) ---------------------- */
+
+.notice {
+  color: var(--approved, inherit);
+}
+
+.language-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.app__user:hover {
+  color: inherit;
+}

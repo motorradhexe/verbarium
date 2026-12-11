@@ -7,12 +7,18 @@ roadmap in `REQUIREMENTS.md`.
 
 ```
 verbarium/
-├── .github/workflows/  CI: lint, tests on both databases, compose smoke test
-├── backend/            FastAPI application (Python 3.11+)
+├── .github/
+│   ├── workflows/      CI: lint, tests, compose smoke tests; documentation site
+│   └── dependabot.yml  Weekly dependency updates (uv, npm, Actions, Docker, docs)
+├── backend/            FastAPI application (Python 3.13+, uv)
 ├── frontend/           React application (Vite + TypeScript)
-├── docs/               Design decisions and background
+├── docs/               Documentation site (DE + EN) and design decisions
+├── deploy/             Production web server configuration (Caddyfile)
 ├── docker-compose.yml  Development stack: backend, frontend, optional PostgreSQL
+├── docker-compose.prod.yml  Production stack: migrate, backend, Caddy, PostgreSQL
+├── mkdocs.yml          Documentation site configuration
 ├── .env.example        All environment variables, documented
+├── .env.prod.example   Production configuration template
 ├── REQUIREMENTS.md     Project context, decisions, roadmap
 ├── STRUCTURE.md        This file
 └── LICENSE             MIT
@@ -32,24 +38,26 @@ backend/
 │   │       ├── health.py GET /health
 │   │       ├── setup.py  First-run wizard
 │   │       ├── auth.py   Login, logout, own profile and password
-│   │       ├── users.py  Account management, Admin only
-│   │       ├── domains.py Subject fields
+│   │       ├── users.py  Account management and password reset, Admin only
+│   │       ├── workspace.py Workspace name and content languages (D14)
+│   │       ├── domains.py Subject fields: create, rename, delete
 │   │       ├── concepts.py Concepts, the term list, adding entries
 │   │       └── terms.py  Entries, workflow, assignment, history
 │   ├── core/
 │   │   ├── config.py     Settings from environment variables
 │   │   ├── security.py   Password hashing, session tokens
+│   │   ├── throttle.py   Login throttling per address (D22)
 │   │   ├── text.py       Search normalisation
 │   │   └── languages.py  ISO 639-1 codes, generated
 │   ├── db/
 │   │   ├── base.py       Declarative base, naming convention, column helpers
 │   │   └── session.py    Engine and session factory
 │   ├── models/           SQLAlchemy ORM models
-│   │   ├── enums.py      Role, status, lifecycle, origin, transition
+│   │   ├── enums.py      Role, status, lifecycle, origin, transition, usage status, grammar
 │   │   ├── workspace.py  Workspace settings (singleton), languages
 │   │   ├── user.py       Accounts
 │   │   ├── concept.py    Concepts, domains, their association
-│   │   ├── term.py       Term entries
+│   │   ├── term.py       Term entries and their designations (D20)
 │   │   ├── history.py    Change history, review comments
 │   │   └── session.py    Server-side sessions
 │   ├── schemas/          Pydantic request/response schemas
@@ -58,7 +66,8 @@ backend/
 ├── tests/                pytest suite, mirrors the app/ layout
 ├── alembic.ini
 ├── Dockerfile
-└── pyproject.toml        Dependencies and tooling config
+├── pyproject.toml        Dependencies and tooling config
+└── uv.lock               Exact dependency versions; image and CI install from it
 ```
 
 **Where things go as the project grows**
@@ -93,6 +102,12 @@ target whatever `VERBARIUM_DB_BACKEND` points at. Every model must be imported
 in `app/models/__init__.py`: autogenerate compares against `Base.metadata`, and
 a model that is not imported is a table that silently never gets created.
 
+On SQLite, `migrations/env.py` switches foreign keys off for the duration of a
+migration and runs `PRAGMA foreign_key_check` afterwards. SQLite alters a
+table by copying it and dropping the original, and with foreign keys on that
+drop cascades into every child table — rows in `designations` and
+`review_comments` would vanish without an error.
+
 Both backends are first-class, which shapes the schema:
 
 | Concern | Choice | Why |
@@ -123,13 +138,16 @@ Local accounts, no self-registration. → D15
 | Login, sessions, password change | `app/services/auth.py` |
 | Signed-in user, role checks | `app/api/deps.py` |
 | First-run wizard | `app/services/setup.py` |
+| Accounts, password reset by an admin | `app/services/users.py` |
+| Workspace name, content languages | `app/services/workspace.py` |
 
 The token in the cookie is 256 bits of randomness; only its SHA-256 is stored,
 so a leaked database yields no usable sessions. The cookie is HTTP-only and
 `SameSite=Lax`; set `VERBARIUM_SESSION_COOKIE_SECURE=true` behind HTTPS.
 
-Sessions live in the database so that logout, a password change, and
-deactivating an account all take effect immediately rather than at expiry.
+Sessions live in the database so that logout, a password change, a reset by
+an admin, and deactivating an account all take effect immediately rather than
+at expiry.
 
 Routes declare what they need as a dependency:
 
@@ -181,8 +199,15 @@ frontend/
 │   ├── i18n/
 │   │   ├── strings.ts   German and English
 │   │   └── index.tsx    Provider, language detection
-│   ├── components/      Layout, badges, loading and error states
-│   └── pages/           Setup, Login, TermList, ConceptDetail, EntryEditor
+│   ├── components/      Layout, badges, loading and error states; DesignationList,
+│   │                    Assignment (claim/release), DuplicateHint, LanguageSelect,
+│   │                    ConceptControls (domain editor, retire dialog)
+│   ├── workspace/       useWorkspace (configured languages, loaded once),
+│   │                    language helpers, localised admin conflicts
+│   └── pages/           Setup, Login, TermList, NewConcept, ConceptDetail,
+│                        EntryEditor, ReviewQueue, Admin, Account;
+│                        designations.ts holds the designation validation
+│                        shared by both editors
 ├── index.html
 ├── vite.config.ts       Dev server, /api and /health proxy to the backend
 └── package.json
@@ -214,8 +239,9 @@ entry offers. The backend is the authority and refuses anything else; the
 frontend mirrors the rules so it does not offer a button that always fails.
 
 **Known gap:** the backend answers in English, so an API refusal shows English
-text in a German interface. The one case the UI can anticipate — a missing
-reason on a rejection — is phrased locally; the rest falls through, because
+text in a German interface. The cases the UI can anticipate — a wrong password
+or a throttled sign-in (401/429), a missing reason on a rejection, an invalid
+designation list — are phrased locally; the rest falls through, because
 the backend's wording is specific enough to be worth showing. A proper fix
 means error codes the frontend can translate.
 
@@ -231,7 +257,8 @@ this interface.
 the API error extraction (FastAPI returns a *list* for validation errors, which
 would otherwise render as `[object Object]`), the role comparison, translation
 key parity between the two languages, and which workflow actions an entry
-offers.
+offers, and the designation rules (exactly one preferred, no blanks, no
+duplicates) that both entry editors check before saving.
 
 Components are deliberately thin so that this covers the parts that break.
 The whole flow — setup, login, creating a concept, the workflow, filters — is
@@ -260,8 +287,24 @@ docker compose --profile postgres up    # PostgreSQL
 ```
 
 Both services bind-mount their source directory and run in development mode
-with hot reload. A production compose file (built frontend assets served by a
-web server, no bind mounts) is a separate concern and comes later.
+with hot reload.
+
+`docker-compose.prod.yml` is the production stack and shares nothing with the
+development one but the images:
+
+| Service | Role |
+|---|---|
+| `migrate` | `alembic upgrade head`, once. The backend waits for it to succeed |
+| `backend` | Same image, no reload, no source mount, not published to the host |
+| `web` | Caddy (`frontend/Dockerfile`, target `web`) serving the built app and proxying `/api`, `/health`, `/docs`. Obtains HTTPS certificates for `VERBARIUM_SITE_ADDRESS` |
+| `db` | PostgreSQL 18, behind the `postgres` profile |
+
+`frontend/Dockerfile` builds both images: the `web` stage for production and,
+as the last stage and so the default, the dev server.
+
+In `production`, `Settings` refuses to start with an insecure session cookie
+or an empty or development database password (`app/core/config.py`), so a
+misconfigured server fails at start-up rather than running.
 
 ## CI
 
@@ -269,10 +312,11 @@ web server, no bind mounts) is a separate concern and comes later.
 
 | Job | What it checks |
 |---|---|
-| `backend` | ruff, migrations up/down/up, and pytest, once against SQLite and once against PostgreSQL |
-| `runtime-dependencies` | The app imports after `pip install .` without the dev extras |
-| `frontend` | `npm ci`, type check, production build, `npm audit` |
+| `backend` | ruff, migrations up/down/up, and pytest, once against SQLite and once against PostgreSQL (Python 3.13), plus SQLite on Python 3.14. Installs with `uv sync --frozen`, so a stale `uv.lock` fails the job |
+| `runtime-dependencies` | The app imports after `uv sync --no-dev` — the image's install — without the dev extras |
+| `frontend` | `npm ci`, ESLint, tests, type check, production build, `npm audit` |
 | `stack` | `docker compose up` in both database configurations, asserting the health payload, that the schema exists, the frontend shell, and the dev server proxy |
+| `production-stack` | `docker-compose.prod.yml` with `.env.prod.example`, in both database configurations: migrations ran as their own step, production mode, Caddy serving the app and client-side routes, and an insecure configuration refused |
 
 The `stack` job is the one that matters for "does it actually run": it builds
 the images, starts the compose stack, and fails if the instance is not usable.
@@ -286,7 +330,10 @@ Two of these jobs exist because of failures that everything else missed:
   works. It answers `ok` against a database with no tables at all, so the
   health check alone cannot tell a working instance from an empty one.
 
-The compose stack runs `alembic upgrade head` before starting the server, so
-`docker compose up` on a fresh volume gives a usable instance. A production
-deployment should run migrations as its own step instead, where a failure
+The development stack runs `alembic upgrade head` before starting the server,
+so `docker compose up` on a fresh volume gives a usable instance. The
+production stack runs migrations as their own step instead, where a failure
 stops the rollout rather than restarting a container.
+
+`.github/workflows/docs.yml` builds the documentation site with `--strict` on
+every push and pull request, and publishes it to GitHub Pages from `main`.

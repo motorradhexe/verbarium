@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 
+import { ApiError } from '../api/client'
 import { ErrorMessage } from '../components/Feedback'
 import { useSession } from '../auth/SessionContext'
 import { useI18n } from '../i18n'
@@ -52,7 +53,19 @@ export function Login() {
           />
         </label>
 
-        <ErrorMessage error={error} />
+        {/* The two answers a sign-in expects get the user's language; anything
+            else (server down, validation) goes through the generic path. */}
+        {error instanceof ApiError && error.isUnauthenticated ? (
+          <p className="error" role="alert">
+            {t.login.failed}
+          </p>
+        ) : error instanceof ApiError && error.status === 429 ? (
+          <p className="error" role="alert">
+            {t.login.throttled}
+          </p>
+        ) : (
+          <ErrorMessage error={error} />
+        )}
 
         <button type="submit" className="button" disabled={busy}>
           {t.login.submit}

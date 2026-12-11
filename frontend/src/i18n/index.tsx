@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
 
 import { LOCALES, type Locale, type Translations } from './strings'
 
@@ -25,7 +33,6 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
 
   const setLocale = useCallback((next: Locale) => {
     localStorage.setItem(STORAGE_KEY, next)
-    document.documentElement.lang = next
     setStoredLocale(next)
   }, [])
 
@@ -34,7 +41,11 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
     [locale, setLocale],
   )
 
-  document.documentElement.lang = locale
+  // Screen readers and hyphenation follow <html lang>. Set after render, not
+  // during it: rendering must stay free of side effects.
+  useEffect(() => {
+    document.documentElement.lang = locale
+  }, [locale])
 
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>
 }

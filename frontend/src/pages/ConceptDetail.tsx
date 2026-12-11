@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 
 import { ApiError, api } from '../api/client'
-import type { Concept, TermEntry, TransitionAction } from '../api/types'
+import type { Concept, Designation, TermEntry, TransitionAction } from '../api/types'
 import { useSession } from '../auth/SessionContext'
+import { Assignment } from '../components/Assignment'
+import { DomainEditor, RetireDialog } from '../components/ConceptControls'
 import { ErrorMessage, Loading } from '../components/Feedback'
 import { LifecycleBadge, StatusBadge } from '../components/StatusBadge'
 import { useI18n } from '../i18n'
+import { byUsage } from './designations'
 import { EntryEditor } from './EntryEditor'
 
 /** What to call a concept, which has no name of its own.
@@ -117,9 +120,40 @@ function TransitionControls({ entry, onDone }: { entry: TermEntry; onDone: () =>
   )
 }
 
+/** A designation with what is known about it: grammar as a compact
+ *  annotation, the usage note in full. Forbidden ones are struck through so
+ *  nobody copies them by accident. → D20 */
+function DesignationText({ item }: { item: Designation }) {
+  const { t } = useI18n()
+  const d = t.designation
+  const grammar = [
+    item.term_type && d.termTypes[item.term_type],
+    item.part_of_speech && d.partsOfSpeech[item.part_of_speech],
+    item.gender && d.genders[item.gender],
+    item.number && d.numbers[item.number],
+  ].filter(Boolean)
+
+  return (
+    <>
+      <span className={item.usage_status === 'forbidden' ? 'nogo' : undefined}>{item.text}</span>
+      {grammar.length > 0 && <span className="muted small"> ({grammar.join(', ')})</span>}
+      {item.usage_note && <span className="designation-note small">{item.usage_note}</span>}
+      {item.source && (
+        <span className="muted small designation-note">
+          {d.source}: {item.source}
+        </span>
+      )}
+    </>
+  )
+}
+
 function EntryPanel({ entry, onChanged }: { entry: TermEntry; onChanged: () => void }) {
   const { t } = useI18n()
-  const { can } = useSession()
+  const groups = byUsage(entry.designations)
+  const { can, user } = useSession()
+  // Mirrors the backend: editors edit anything, a contributor their own draft.
+  const mayEdit =
+    can('editor') || (entry.created_by_id === user?.id && entry.status === 'draft')
   const [editing, setEditing] = useState(false)
   const [comments, setComments] = useState<Awaited<ReturnType<typeof api.termComments>>>([])
   const [history, setHistory] = useState<Awaited<ReturnType<typeof api.termHistory>>>([])
@@ -149,7 +183,8 @@ function EntryPanel({ entry, onChanged }: { entry: TermEntry; onChanged: () => v
     <article className="panel">
       <header className="row row--spread">
         <h3>
-          <span className="panel__lang">{entry.language_code.toUpperCase()}</span> {entry.term}
+          <span className="panel__lang">{entry.language_code.toUpperCase()}</span>{' '}
+          {groups.preferred[0] ? <DesignationText item={groups.preferred[0]} /> : entry.term}
         </h3>
         <div className="row">
           <StatusBadge status={entry.status} />
@@ -158,7 +193,7 @@ function EntryPanel({ entry, onChanged }: { entry: TermEntry; onChanged: () => v
               {entry.origin === 'ai' ? t.entry.originAi : t.entry.originImport}
             </span>
           )}
-          {can('editor') && (
+          {mayEdit && (
             <button type="button" className="button button--quiet" onClick={() => setEditing(true)}>
               {t.entry.edit}
             </button>
@@ -167,22 +202,32 @@ function EntryPanel({ entry, onChanged }: { entry: TermEntry; onChanged: () => v
       </header>
 
       <dl className="fields">
+        <dt>{t.entry.assignee}</dt>
+        <dd>
+          <Assignment entry={entry} onChanged={onChanged} />
+        </dd>
+
         <dt>{t.entry.definition}</dt>
         <dd>{entry.definition || <span className="muted">{t.entry.noDefinition}</span>}</dd>
 
-        {entry.synonyms.length > 0 && (
-          <>
-            <dt>{t.entry.synonyms}</dt>
-            <dd>{entry.synonyms.join(', ')}</dd>
-          </>
-        )}
-
-        {entry.nogo_alternatives.length > 0 && (
-          <>
-            <dt>{t.entry.nogo}</dt>
-            <dd className="nogo">{entry.nogo_alternatives.join(', ')}</dd>
-          </>
-        )}
+        {(['admitted', 'deprecated', 'forbidden'] as const).map((usage) => {
+          const items = groups[usage]
+          if (items.length === 0) return null
+          return (
+            <Fragment key={usage}>
+              <dt>{t.designation.groups[usage]}</dt>
+              <dd>
+                <ul className="designation-list">
+                  {items.map((item) => (
+                    <li key={item.id}>
+                      <DesignationText item={item} />
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+            </Fragment>
+          )
+        })}
 
         {entry.context_example && (
           <>
@@ -268,12 +313,23 @@ export function ConceptDetail() {
   const [error, setError] = useState<unknown>(null)
   const [loading, setLoading] = useState(true)
   const [addingLanguage, setAddingLanguage] = useState(false)
+  const [retiring, setRetiring] = useState(false)
+  const [editingDomains, setEditingDomains] = useState(false)
+  // The successor of a retired concept, so the page can name it instead of
+  // showing its id.
+  const [successor, setSuccessor] = useState<Concept | null>(null)
 
   const load = useCallback(async () => {
     if (!id) return
     setLoading(true)
     try {
-      setConcept(await api.getConcept(id))
+      const loaded = await api.getConcept(id)
+      setConcept(loaded)
+      setSuccessor(
+        loaded.superseded_by_id
+          ? await api.getConcept(loaded.superseded_by_id).catch(() => null)
+          : null,
+      )
       setError(null)
     } catch (failure) {
       setError(failure)
@@ -318,7 +374,8 @@ export function ConceptDetail() {
               <button
                 type="button"
                 className="button button--quiet"
-                onClick={() => api.deprecateConcept(concept.id, null).then(load)}
+                onClick={() => setRetiring(true)}
+                disabled={retiring}
               >
                 {t.concept.deprecate}
               </button>
@@ -335,6 +392,17 @@ export function ConceptDetail() {
         )}
       </div>
 
+      {retiring && (
+        <RetireDialog
+          concept={concept}
+          onCancel={() => setRetiring(false)}
+          onDone={() => {
+            setRetiring(false)
+            void load()
+          }}
+        />
+      )}
+
       <p className="muted small">{t.concept.rollupHint}</p>
 
       <p>
@@ -342,12 +410,36 @@ export function ConceptDetail() {
         {concept.domains.length > 0
           ? concept.domains.map((domain) => domain.name).join(', ')
           : t.concept.noDomains}
+        {can('editor') && !editingDomains && (
+          <>
+            {' '}
+            <button
+              type="button"
+              className="button button--quiet"
+              onClick={() => setEditingDomains(true)}
+            >
+              {t.concept.editDomains}
+            </button>
+          </>
+        )}
       </p>
+      {editingDomains && (
+        <DomainEditor
+          concept={concept}
+          onCancel={() => setEditingDomains(false)}
+          onSaved={() => {
+            setEditingDomains(false)
+            void load()
+          }}
+        />
+      )}
 
       {concept.superseded_by_id && (
         <p>
           <strong>{t.concept.supersededBy}:</strong>{' '}
-          <Link to={`/concepts/${concept.superseded_by_id}`}>{concept.superseded_by_id}</Link>
+          <Link to={`/concepts/${concept.superseded_by_id}`}>
+            {(successor && conceptTitle(successor.term_entries, locale)) ?? t.list.concept}
+          </Link>
         </p>
       )}
 
@@ -362,6 +454,7 @@ export function ConceptDetail() {
         (addingLanguage ? (
           <EntryEditor
             conceptId={concept.id}
+            existingLanguages={concept.term_entries.map((entry) => entry.language_code)}
             onCancel={() => setAddingLanguage(false)}
             onSaved={() => {
               setAddingLanguage(false)
@@ -369,9 +462,11 @@ export function ConceptDetail() {
             }}
           />
         ) : (
-          <button type="button" className="button" onClick={() => setAddingLanguage(true)}>
-            {t.concept.addLanguage}
-          </button>
+          <div>
+            <button type="button" className="button" onClick={() => setAddingLanguage(true)}>
+              {t.concept.addLanguage}
+            </button>
+          </div>
         ))}
     </div>
   )

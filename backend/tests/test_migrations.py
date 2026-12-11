@@ -8,12 +8,13 @@ actually runs against a deployed database.
 import os
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import create_engine, inspect, text
 
 from app.db.base import Base
 
@@ -27,6 +28,7 @@ EXPECTED_TABLES = {
     "concepts",
     "concept_domains",
     "term_entries",
+    "designations",
     "change_history",
     "review_comments",
 }
@@ -82,3 +84,103 @@ def test_downgrade_removes_everything(migrated_database: Path):
     remaining = set(inspect(engine).get_table_names()) - {"alembic_version"}
 
     assert remaining == set()
+
+
+class TestDesignationMigration:
+    """D20 moves synonyms and NoGo alternatives out of JSON lists into rows.
+
+    Schema tests cannot see whether existing entries survive that; this one
+    puts an entry in at the previous revision and reads it back.
+    """
+
+    BEFORE = "a46f32d215e7"
+
+    def _seed(self, database: Path) -> str:
+        engine = create_engine(f"sqlite+pysqlite:///{database}")
+        user, concept, entry = (uuid.uuid4().hex for _ in range(3))
+        stamp = "2026-01-01 00:00:00"
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO users (id, email, display_name, password_hash, role,"
+                    " is_active, created_at, updated_at)"
+                    " VALUES (:id, 'a@example.org', 'A', 'x', 'admin', 1, :t, :t)"
+                ),
+                {"id": user, "t": stamp},
+            )
+            connection.execute(
+                text("INSERT INTO languages (code, name, position, created_at)"
+                     " VALUES ('de', 'Deutsch', 0, :t)"),
+                {"t": stamp},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO concepts (id, lifecycle, created_by_id, created_at,"
+                    " updated_at, version) VALUES (:id, 'active', :u, :t, :t, 1)"
+                ),
+                {"id": concept, "u": user, "t": stamp},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO term_entries (id, concept_id, language_code, term, synonyms,"
+                    " nogo_alternatives, status, origin, created_by_id, created_at,"
+                    " updated_at, version) VALUES (:id, :c, 'de', 'Mahlgrad', :syn, :nogo,"
+                    " 'draft', 'manual', :u, :t, :t, 1)"
+                ),
+                {
+                    "id": entry,
+                    "c": concept,
+                    "u": user,
+                    "t": stamp,
+                    # A synonym repeating the term, differing only in case:
+                    # the new model refuses duplicates within an entry.
+                    "syn": '["Mahlfeinheit", "mahlgrad"]',
+                    "nogo": '["Körnung"]',
+                },
+            )
+            # Rebuilding term_entries on SQLite must not cascade into the
+            # tables that reference it.
+            connection.execute(
+                text(
+                    "INSERT INTO review_comments (id, term_entry_id, author_id, body,"
+                    " created_at) VALUES (:id, :e, :u, 'Bitte prüfen', :t)"
+                ),
+                {"id": uuid.uuid4().hex, "e": entry, "u": user, "t": stamp},
+            )
+        engine.dispose()
+        return entry
+
+    def test_lists_become_designations_and_back(self, tmp_path):
+        database = tmp_path / "data.db"
+        run_alembic("upgrade", self.BEFORE, database=database)
+        entry = self._seed(database)
+
+        run_alembic("upgrade", "head", database=database)
+        engine = create_engine(f"sqlite+pysqlite:///{database}")
+        with engine.connect() as connection:
+            rows = connection.execute(
+                text(
+                    "SELECT position, text, usage_status FROM designations"
+                    " WHERE term_entry_id = :e ORDER BY position"
+                ),
+                {"e": entry},
+            ).all()
+            comments = connection.execute(text("SELECT count(*) FROM review_comments")).scalar()
+        engine.dispose()
+
+        assert comments == 1, "review comments were lost in the table rebuild"
+        assert [tuple(row) for row in rows] == [
+            (0, "Mahlgrad", "preferred"),
+            (1, "Mahlfeinheit", "admitted"),
+            (2, "Körnung", "forbidden"),
+        ]
+
+        run_alembic("downgrade", self.BEFORE, database=database)
+        engine = create_engine(f"sqlite+pysqlite:///{database}")
+        with engine.connect() as connection:
+            term, synonyms, nogo = connection.execute(
+                text("SELECT term, synonyms, nogo_alternatives FROM term_entries")
+            ).one()
+        engine.dispose()
+
+        assert (term, synonyms, nogo) == ("Mahlgrad", '["Mahlfeinheit"]', '["K\\u00f6rnung"]')

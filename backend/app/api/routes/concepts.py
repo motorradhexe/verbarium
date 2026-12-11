@@ -1,6 +1,7 @@
 """Concepts, their term entries, and the term list."""
 
 import uuid
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -33,7 +34,7 @@ CanAdminister = Depends(require_role(Role.ADMIN))
 
 SearchQuery = Annotated[
     str | None,
-    Query(description="Text across terms, definitions, synonyms, and NoGo alternatives"),
+    Query(description="Text across all designations and definitions"),
 ]
 LanguageFilter = Annotated[
     str | None, Query(description="Only concepts that have an entry in this language")
@@ -46,6 +47,16 @@ StatusFilter = Annotated[list[TermStatus] | None, Query(alias="status")]
 DomainFilter = Annotated[list[uuid.UUID] | None, Query()]
 AssigneeFilter = Annotated[uuid.UUID | None, Query()]
 LifecycleFilter = Annotated[ConceptLifecycle | None, Query()]
+CreatedByFilter = Annotated[
+    uuid.UUID | None,
+    Query(description="Only concepts with an entry this user created — 'my proposals'"),
+]
+DateFieldFilter = Annotated[
+    concept_service.DateField,
+    Query(description="Whether the date range applies to the last change or to creation"),
+]
+DateFrom = Annotated[date | None, Query(description="First day of the range, inclusive (UTC)")]
+DateTo = Annotated[date | None, Query(description="Last day of the range, inclusive (UTC)")]
 PageLimit = Annotated[int, Query(ge=1, le=200)]
 PageOffset = Annotated[int, Query(ge=0)]
 
@@ -68,6 +79,10 @@ def list_concepts(
     domain_id: DomainFilter = None,
     assignee_id: AssigneeFilter = None,
     lifecycle: LifecycleFilter = None,
+    created_by_id: CreatedByFilter = None,
+    date_field: DateFieldFilter = concept_service.DateField.CHANGED,
+    date_from: DateFrom = None,
+    date_to: DateTo = None,
     limit: PageLimit = 50,
     offset: PageOffset = 0,
 ) -> ConceptPage:
@@ -79,6 +94,10 @@ def list_concepts(
         domain_ids=domain_id or [],
         assignee_id=assignee_id,
         lifecycle=lifecycle,
+        created_by_id=created_by_id,
+        date_field=date_field,
+        date_from=date_from,
+        date_to=date_to,
         limit=limit,
         offset=offset,
     )
@@ -104,12 +123,12 @@ def create_concept(request: ConceptCreate, db: DbSession, user: CurrentUser) -> 
         concept = concept_service.create_concept(db, request, user)
     except concept_service.UnknownDomain as unknown:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"No such domain: {unknown}",
         ) from None
     except term_service.UnknownLanguage as unknown:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"{unknown} is not a configured content language",
         ) from None
 
@@ -144,7 +163,7 @@ def update_concept(
         ) from None
     except concept_service.UnknownDomain as unknown:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"No such domain: {unknown}",
         ) from None
 
@@ -165,12 +184,12 @@ def deprecate_concept(
         concept_service.deprecate(db, concept, request.superseded_by_id, user)
     except concept_service.SuccessorMustDiffer:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="A concept cannot supersede itself",
         ) from None
     except concept_service.UnknownSuccessor as unknown:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"No such successor concept: {unknown}",
         ) from None
 
@@ -214,7 +233,7 @@ def add_term(
         entry = term_service.create_term(db, concept, request, user)
     except term_service.UnknownLanguage as unknown:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"{unknown} is not a configured content language",
         ) from None
     except term_service.LanguageAlreadyPresent as present:

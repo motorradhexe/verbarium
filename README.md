@@ -11,7 +11,10 @@ own API key.
 
 **Status: early development.** Usable end to end: set up an instance, sign in,
 create concepts with an entry per language, move them through the review
-workflow, and find them again through search, filters, and the gap view. The
+workflow, and find them again through search, filters, and the gap view.
+Every designation carries its own usage status, usage note, and grammar.
+Reviewers work from a review queue and claim entries; contributors follow
+their own proposals; a duplicate hint warns while typing. The
 interface is available in German and English. Import, export, and AI
 enrichment are next. See
 [`REQUIREMENTS.md`](REQUIREMENTS.md)
@@ -19,7 +22,26 @@ for the full scope and roadmap, [`STRUCTURE.md`](STRUCTURE.md) for the
 repository layout, and [`docs/DATA-MODEL-DECISIONS.md`](docs/DATA-MODEL-DECISIONS.md)
 for why the model looks the way it does.
 
-## Quick start
+## Documentation
+
+**[motorradhexe.github.io/verbarium](https://motorradhexe.github.io/verbarium/)**
+— user guide, administration, and API, in English and
+[German](https://motorradhexe.github.io/verbarium/de/). The sources are in
+[`docs/`](docs/); how to build them is in [`CONTRIBUTING.md`](CONTRIBUTING.md#documentation).
+
+## Running in production
+
+```bash
+cp .env.prod.example .env.prod     # set your domain and a database password
+docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+```
+
+Caddy serves the app and obtains an HTTPS certificate for your domain;
+migrations run as their own step before the backend starts. Backups, updates,
+and accounts are covered in the
+[administration guide](https://motorradhexe.github.io/verbarium/admin/install/).
+
+## Quick start (development)
 
 ```bash
 cp .env.example .env       # optional — defaults work out of the box
@@ -34,7 +56,8 @@ docker compose up
 | API docs | http://localhost:8000/docs |
 
 Both services run with hot reload and bind-mount their source directory, so
-edits are picked up without a rebuild.
+edits are picked up without a rebuild. This stack is for development only —
+see *Running in production* above for a server.
 
 ### First run
 
@@ -42,7 +65,8 @@ Open http://localhost:5173. A fresh instance has no accounts, so the setup
 wizard appears: name the workspace, choose the content languages, and create
 the first Admin. It closes itself once an account exists.
 
-Further accounts are created by an Admin — there is no self-registration.
+Further accounts are created by an Admin on the Administration page — there is
+no self-registration.
 
 ### With PostgreSQL
 
@@ -58,16 +82,19 @@ docker compose --profile postgres up
 
 ## Running without Docker
 
-**Backend** (Python 3.11+):
+**Backend** (Python 3.13+, [uv](https://docs.astral.sh/uv/)):
 
 ```bash
 cd backend
-python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
-alembic upgrade head
-uvicorn app.main:app --reload
-pytest
+uv sync --extra dev
+uv run alembic upgrade head
+uv run uvicorn app.main:app --reload
+uv run pytest
 ```
+
+Dependencies are pinned in `backend/uv.lock`. After changing them in
+`pyproject.toml`, run `uv lock` and commit both files; CI refuses a lockfile
+that no longer matches.
 
 **Frontend** (Node 22.12+):
 
@@ -97,6 +124,12 @@ docker compose up --build --renew-anon-volumes frontend
 
 **Start from a clean database.** `docker compose down -v` removes the SQLite
 and PostgreSQL volumes along with the containers.
+
+**Volumes from before PostgreSQL 18.** The stack moved from PostgreSQL 16 to
+18, and the backend now runs as an unprivileged user. A volume created by the
+earlier setup fails on both counts — PostgreSQL refuses a data directory from
+another major version, and the backend cannot write to a root-owned SQLite
+volume. In development, recreate them with `docker compose down -v`.
 
 ## Tech stack
 
