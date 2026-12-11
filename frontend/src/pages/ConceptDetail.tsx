@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router'
 import { ApiError, api } from '../api/client'
 import type { Concept, Designation, TermEntry, TransitionAction } from '../api/types'
 import { useSession } from '../auth/SessionContext'
+import { Assignment } from '../components/Assignment'
 import { ErrorMessage, Loading } from '../components/Feedback'
 import { LifecycleBadge, StatusBadge } from '../components/StatusBadge'
 import { useI18n } from '../i18n'
@@ -197,6 +198,11 @@ function EntryPanel({ entry, onChanged }: { entry: TermEntry; onChanged: () => v
       </header>
 
       <dl className="fields">
+        <dt>{t.entry.assignee}</dt>
+        <dd>
+          <Assignment entry={entry} onChanged={onChanged} />
+        </dd>
+
         <dt>{t.entry.definition}</dt>
         <dd>{entry.definition || <span className="muted">{t.entry.noDefinition}</span>}</dd>
 

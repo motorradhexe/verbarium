@@ -9,7 +9,7 @@ import type { Locale } from '../i18n'
  *  login and setup — so the language switcher is reachable there too. */
 export function Layout({ children }: { children?: ReactNode }) {
   const { t, locale, setLocale } = useI18n()
-  const { user, signOut } = useSession()
+  const { user, signOut, can } = useSession()
 
   return (
     <div className="app">
@@ -21,6 +21,10 @@ export function Layout({ children }: { children?: ReactNode }) {
         {user && (
           <nav className="app__nav">
             <Link to="/">{t.nav.terms}</Link>
+            {can('contributor') && (
+              <Link to={`/?created_by_id=${user.id}`}>{t.nav.mine}</Link>
+            )}
+            {can('reviewer') && <Link to="/queue">{t.nav.queue}</Link>}
           </nav>
         )}
 

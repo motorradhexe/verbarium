@@ -4,6 +4,7 @@ import { ApiError, api } from '../api/client'
 import type { DesignationFields, TermEntry } from '../api/types'
 import { useSession } from '../auth/SessionContext'
 import { DesignationList } from '../components/DesignationList'
+import { DuplicateHint } from '../components/DuplicateHint'
 import { ErrorMessage } from '../components/Feedback'
 import { useI18n } from '../i18n'
 import {
@@ -91,6 +92,11 @@ export function EntryEditor({ entry, conceptId, onCancel, onSaved }: Props) {
       )}
 
       <DesignationList value={designations} onChange={setDesignations} />
+      <DuplicateHint
+        text={designations.find((item) => item.usage_status === 'preferred')?.text ?? ''}
+        language={entry?.language_code ?? languageCode.trim().toLowerCase()}
+        excludeTermId={entry?.id}
+      />
 
       <label>
         {t.entry.definition}

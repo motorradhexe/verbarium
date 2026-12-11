@@ -11,7 +11,9 @@ import type {
   Concept,
   ConceptPage,
   Domain,
+  QueueScope,
   ReviewComment,
+  SimilarDesignation,
   TermEntry,
   TransitionAction,
   UserProfile,
@@ -121,6 +123,12 @@ export interface ConceptFilters {
   domain_id?: string[]
   lifecycle?: string
   assignee_id?: string
+  /** Entries this user created — "my proposals". → D12 */
+  created_by_id?: string
+  /** → D13 */
+  date_field?: string
+  date_from?: string
+  date_to?: string
   limit?: number
   offset?: number
 }
@@ -181,6 +189,14 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ assignee_id: assigneeId }),
     }),
+  /** What the signed-in role can review now. → D12 */
+  reviewQueue: (scope: QueueScope) =>
+    request<TermEntry[]>(`/terms/review-queue${query({ scope })}`),
+  /** The duplicate hint. → D12 */
+  similarTerms: (text: string, language?: string, excludeTermId?: string) =>
+    request<SimilarDesignation[]>(
+      `/terms/similar${query({ text, language, exclude_term_id: excludeTermId })}`,
+    ),
   termComments: (id: string) => request<ReviewComment[]>(`/terms/${id}/comments`),
   termHistory: (id: string) => request<ChangeHistoryEntry[]>(`/terms/${id}/history`),
 

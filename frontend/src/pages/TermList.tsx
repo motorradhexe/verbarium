@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 
 import { api, type ConceptFilters } from '../api/client'
 import type { ConceptPage, Domain, TermStatus } from '../api/types'
+import { useSession } from '../auth/SessionContext'
 import { ErrorMessage, Loading } from '../components/Feedback'
 import { LifecycleBadge, StatusBadge } from '../components/StatusBadge'
 import { useI18n } from '../i18n'
@@ -20,6 +21,10 @@ function filtersFromParams(params: URLSearchParams): ConceptFilters {
     status: params.getAll('status'),
     domain_id: params.getAll('domain_id'),
     lifecycle: params.get('lifecycle') ?? undefined,
+    created_by_id: params.get('created_by_id') ?? undefined,
+    date_field: params.get('date_field') ?? undefined,
+    date_from: params.get('date_from') ?? undefined,
+    date_to: params.get('date_to') ?? undefined,
     limit: PAGE_SIZE,
     offset: Number(params.get('offset') ?? 0),
   }
@@ -27,6 +32,7 @@ function filtersFromParams(params: URLSearchParams): ConceptFilters {
 
 export function TermList() {
   const { t } = useI18n()
+  const { user } = useSession()
   const [params, setParams] = useSearchParams()
   const [page, setPage] = useState<ConceptPage | null>(null)
   const [domains, setDomains] = useState<Domain[]>([])
@@ -94,11 +100,15 @@ export function TermList() {
 
   const hasFilters = [...params.keys()].some((key) => key !== 'offset')
   const total = page?.total ?? 0
+  const mine = user !== null && filters.created_by_id === user.id
 
   return (
     <div className="stack">
       <div className="row row--spread">
-        <h1>{t.list.title}</h1>
+        <div>
+          <h1>{mine ? t.list.mineTitle : t.list.title}</h1>
+          {mine && <p className="muted">{t.list.mineIntro}</p>}
+        </div>
         <Link to="/concepts/new" className="button">
           {t.list.newConcept}
         </Link>
@@ -178,6 +188,48 @@ export function TermList() {
             <option value="deprecated">{t.lifecycle.deprecated}</option>
           </select>
         </label>
+
+        <label>
+          {t.list.dateField}
+          <select
+            value={filters.date_field ?? 'changed'}
+            onChange={(event) =>
+              update({ date_field: event.target.value === 'changed' ? null : event.target.value })
+            }
+          >
+            <option value="changed">{t.list.dateChanged}</option>
+            <option value="created">{t.list.dateCreated}</option>
+          </select>
+        </label>
+
+        <label>
+          {t.list.dateFrom}
+          <input
+            type="date"
+            value={filters.date_from ?? ''}
+            onChange={(event) => update({ date_from: event.target.value })}
+          />
+        </label>
+
+        <label>
+          {t.list.dateTo}
+          <input
+            type="date"
+            value={filters.date_to ?? ''}
+            onChange={(event) => update({ date_to: event.target.value })}
+          />
+        </label>
+
+        {user && (
+          <label className="filters__check">
+            <input
+              type="checkbox"
+              checked={mine}
+              onChange={(event) => update({ created_by_id: event.target.checked ? user.id : null })}
+            />
+            {t.list.mine}
+          </label>
+        )}
 
         {hasFilters && (
           <button

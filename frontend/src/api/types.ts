@@ -146,3 +146,16 @@ export interface ChangeHistoryEntry {
   changed_by_id: string
   changed_at: string
 }
+
+/** An existing designation resembling what is being typed. → D12 */
+export interface SimilarDesignation {
+  term_entry_id: string
+  concept_id: string
+  language_code: string
+  term: string
+  matched: string
+  usage_status: UsageStatus
+  status: TermStatus
+}
+
+export type QueueScope = 'open' | 'mine' | 'all'

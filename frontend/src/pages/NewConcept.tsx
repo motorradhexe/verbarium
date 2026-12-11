@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router'
 import { api } from '../api/client'
 import type { DesignationFields, Domain } from '../api/types'
 import { DesignationList } from '../components/DesignationList'
+import { DuplicateHint } from '../components/DuplicateHint'
 import { ErrorMessage } from '../components/Feedback'
 import { useI18n } from '../i18n'
 import {
@@ -80,6 +81,10 @@ export function NewConcept() {
         </label>
 
         <DesignationList value={designations} onChange={setDesignations} />
+        <DuplicateHint
+          text={designations.find((item) => item.usage_status === 'preferred')?.text ?? ''}
+          language={languageCode.trim().toLowerCase()}
+        />
 
         <label>
           {t.entry.definition}

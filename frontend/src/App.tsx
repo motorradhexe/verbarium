@@ -7,6 +7,7 @@ import { LocaleProvider } from './i18n'
 import { ConceptDetail } from './pages/ConceptDetail'
 import { Login } from './pages/Login'
 import { NewConcept } from './pages/NewConcept'
+import { ReviewQueue } from './pages/ReviewQueue'
 import { Setup } from './pages/Setup'
 import { TermList } from './pages/TermList'
 
@@ -36,6 +37,7 @@ function Gate() {
         <Route index element={<TermList />} />
         <Route path="concepts/new" element={<NewConcept />} />
         <Route path="concepts/:id" element={<ConceptDetail />} />
+        <Route path="queue" element={<ReviewQueue />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

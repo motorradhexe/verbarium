@@ -484,3 +484,31 @@ details summary {
   display: block;
   color: var(--ink-muted);
 }
+
+/* --- Duplicate hint, assignment (D12, D2) ------------------------------ */
+
+.hint {
+  border: 1px solid var(--proposed);
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+}
+
+.hint ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.assignment {
+  gap: 0.4rem;
+}
+
+.assignment__mine {
+  font-weight: 600;
+}
+
+.filters__check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+}
