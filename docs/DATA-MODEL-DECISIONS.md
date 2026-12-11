@@ -25,27 +25,27 @@ Generation and await a decision, D22 is implemented.
 | # | Question | Outcome |
 |---|---|---|
 | D1 | Status per concept or per language | Accepted — per language, on `TermEntry` |
-| D2 | Assignee | Proposed — on `TermEntry`, with a claim action |
-| D3 | Entry origin | Proposed — own field, not a status |
-| D4 | Concurrent edits | Proposed — `version` in the update payload, 409 on conflict |
-| D5 | Required fields | Proposed — enforced per status transition |
-| D6 | Rejection terminal? | Proposed — rework loop, mandatory comment |
+| D2 | Assignee | Accepted — `assignee` on `TermEntry`, claim action and queue |
+| D3 | Entry origin | Accepted — own field, not a status |
+| D4 | Concurrent edits | Accepted — `version` in the update payload, 409 on conflict |
+| D5 | Required fields | Accepted — enforced per status transition |
+| D6 | Rejection terminal? | Accepted — rework loop, mandatory comment |
 | D7 | Deprecation | Accepted — v1.0, with successor reference |
 | D8 | Workspace model | Accepted — one per instance |
 | D9 | Domain cardinality | Accepted — multi-valued, join table |
 | D10 | Work in progress visible | Accepted — visible and badged, exports stay approved-only |
 | D11 | Import and workflow | Proposed — target status chosen per import run |
-| D12 | Entry management views | Proposed — bulk selection deferred to v1.1, rest v1.0 |
-| D13 | Date filter semantics | Proposed — created or changed, defaulting to changed |
+| D12 | Entry management views | Accepted — list, gap filter, review queue, my proposals, duplicate hint; bulk selection v1.1 |
+| D13 | Date filter semantics | Accepted — created or changed, defaulting to changed |
 | D14 | Content languages | Accepted — configurable from v1.0 |
 | D15 | Authentication | Accepted — local accounts, session cookie |
 | D16 | Full-text search | Accepted — portable implementation for v1.0 |
-| D17 | Concept status roll-up | Proposed — lowest status across languages |
-| D18 | Visibility of `notes` | Proposed — editorial roles only, blanked not omitted |
-| D19 | Editing an approved entry | Proposed — substantive edits require re-approval |
-| D20 | Term autonomy | Proposed — every designation its own record, before v1.0 |
+| D17 | Concept status roll-up | Accepted — lowest status across languages |
+| D18 | Visibility of `notes` | Accepted — editorial roles only, blanked not omitted |
+| D19 | Editing an approved entry | Accepted — substantive edits require re-approval |
+| D20 | Term autonomy | Accepted — every designation its own record |
 | D21 | Terminology Augmented Generation | Proposed — deterministic lookup, compact output, staged |
-| D22 | Login throttling | Proposed — per address, in process, implemented |
+| D22 | Login throttling | Accepted — per address, in process |
 
 ---
 
@@ -95,7 +95,7 @@ per-language status.
 
 ## D2 — Assignee
 
-**Status:** Proposed
+**Status:** Accepted (2026-12-11, bestätigt nach Umsetzung)
 
 `REQUIREMENTS.md` promises a filter "by language, domain, status, assignee,
 date range", but no entity has an assignee field — it is the only occurrence
@@ -108,11 +108,15 @@ theirs, and two reviewers work the same entry.
 the review status — `TermEntry` under D1. Plus an explicit "claim" action, so
 picking work up is one click and visible to everyone else.
 
+**Implementation:** `POST /api/terms/{id}/assign` claims, takes over, or
+releases; the entry detail view and the review queue (`/queue`) show who has
+the entry and offer the buttons to reviewers.
+
 ---
 
 ## D3 — Entry origin
 
-**Status:** Proposed
+**Status:** Accepted (2026-12-11, bestätigt nach Umsetzung)
 
 The AI section says extracted candidates land in the review queue with status
 "AI Proposal", but the status enum is *Draft, Proposed, In Review, Approved,
@@ -135,7 +139,7 @@ and lets reviewers filter their queue to human or machine input.
 
 ## D4 — Concurrent edits
 
-**Status:** Proposed
+**Status:** Accepted (2026-12-11, bestätigt nach Umsetzung)
 
 Two editors on the same entry currently means last-write-wins, silently. The
 change history would record both writes, so the loss is reconstructable —
@@ -168,7 +172,7 @@ Two things only surfaced once it was wired up:
 
 ## D5 — Required fields are status-dependent
 
-**Status:** Proposed
+**Status:** Accepted (2026-12-11, bestätigt nach Umsetzung)
 
 `definition` is marked required on `TermEntry`. That collides with two
 specified flows: a Contributor submitting a quick proposal, and AI extraction
@@ -186,7 +190,7 @@ not only in the Pydantic schema.
 
 ## D6 — Rejection is not a terminal state
 
-**Status:** Proposed
+**Status:** Accepted (2026-12-11, bestätigt nach Umsetzung)
 
 The workflow diagram ends at *Rejected*. A rejected proposal is therefore
 dead, with no path back — but terminology work is iterative, and most
@@ -329,7 +333,7 @@ need long before AI extraction does.
 
 ## D12 — Entry management views
 
-**Status:** Proposed
+**Status:** Accepted (2026-12-11, bestätigt nach Umsetzung)
 
 `REQUIREMENTS.md` specifies search, filters, and the review queue. It does
 not specify a list view, which is where managing entries actually happens.
@@ -359,18 +363,29 @@ absent.
   entries and their status covers the need for v1.0 without any
   notification infrastructure.
 
+**Implementation:** review queue at `GET /api/terms/review-queue` (scope
+`open` = unassigned or mine, `mine`, `all`), derived from the workflow
+transitions the role may perform, oldest first. "My proposals" is the term
+list filtered by `created_by_id`. The duplicate hint is
+`GET /api/terms/similar`, matching on normalised designation text (D16) in
+both directions; a designation that is only part of a longer word is not
+reported.
+
 ---
 
 ## D13 — Date filter semantics
 
-**Status:** Proposed
+**Status:** Accepted (2026-12-11, bestätigt nach Umsetzung)
 
 "Filter by date range" does not say created or changed.
 
 **Recommendation:** both, selectable, defaulting to changed — "what moved
-recently" is the more common question. Requires `updated_at` on `TermEntry`,
-which the current model only has on `ConceptEntry` even though the change
-history tracks term modifications.
+recently" is the more common question.
+
+**Implementation:** `GET /api/concepts` takes `date_field` (`changed` or
+`created`), `date_from` and `date_to` (ISO dates, `date_to` inclusive of the
+whole day, UTC). `changed` matches a concept when the concept itself or any of
+its entries was updated in the range; `created` uses `Concept.created_at`.
 
 ---
 
@@ -451,7 +466,7 @@ exports and the published glossary stay approved-only.
 
 ## D17 — How a concept's status is derived
 
-**Status:** Proposed — implemented as recommended (2026-08-03)
+**Status:** Accepted (2026-12-11, bestätigt nach Umsetzung)
 
 D1 put the review status on the term entry, which left open what a concept
 shows when its languages disagree.
@@ -477,7 +492,7 @@ use a column, which is fine at the sizes a termbase reaches.
 
 ## D18 — Who sees internal notes
 
-**Status:** Proposed — implemented as recommended (2026-08-03)
+**Status:** Accepted (2026-12-11, bestätigt nach Umsetzung)
 
 `notes` is described as "internal remarks", but D10 made entries in progress
 visible to every role, which would have exposed them.
@@ -498,7 +513,7 @@ one place, rather than being repeated per route.
 
 ## D19 — Editing an approved entry
 
-**Status:** Proposed — implemented as recommended (2026-08-03)
+**Status:** Accepted (2026-12-11, bestätigt nach Umsetzung)
 
 Nothing said what happens when someone edits an entry that is already
 approved. Silently keeping the badge would make "Approved" mean "somebody once
@@ -518,7 +533,7 @@ to sit elsewhere in practice.
 
 ## D20 — Term autonomy: every designation its own record
 
-**Status:** Proposed — awaiting decision; nothing implemented (2026-12-11)
+**Status:** Accepted (2026-12-11, bestätigt nach Umsetzung)
 
 Verbarium is concept-oriented, but a term entry holds one preferred term and
 two plain text lists, `synonyms` and `nogo_alternatives`. A synonym or a
@@ -560,6 +575,27 @@ TBX export exist, the change touches three formats as well as the schema.
 fields, history, and the entry editor all move from three fields to one
 collection. The entry editor needs a designation list instead of two tag
 inputs — the largest single piece of work.
+
+**Implementation (2026-12-11):**
+
+- Table `designations` with the fields above plus `position`. The API takes and
+  returns `designations` instead of `term`/`synonyms`/`nogo_alternatives`;
+  an update replaces the whole list, protected by the entry `version` (D4).
+- Validation: exactly one preferred designation, no duplicates within an
+  entry (case ignored), no blank text.
+- `TermEntry.term` stays as a derived column holding the preferred
+  designation, so sorting and the list view need no join. `search_text`
+  indexes every designation plus the definition.
+- D19: only a change to a designation's text or usage status counts as
+  substantive. Correcting a note, grammar, or source keeps the approval.
+- History stores the list as one readable field, e.g.
+  "Mahlgrad (preferred); Mahlfeinheit (admitted)".
+- The migration converts existing data as described and can be reversed:
+  admitted → synonyms, forbidden and deprecated → NoGo alternatives.
+- While writing it, a SQLite-only bug surfaced: the batch rebuild of
+  `term_entries` cascaded deletes into child tables, which also affected
+  review comments in earlier migrations' design. Migrations now run with
+  foreign keys switched off and check integrity afterwards.
 
 ---
 
@@ -616,7 +652,7 @@ and self-hosting, so nothing leaves the organisation.
 
 ## D22 — Login throttling
 
-**Status:** Proposed — implemented as recommended (2026-12-11)
+**Status:** Accepted (2026-12-11, bestätigt nach Umsetzung)
 
 Nothing limited how fast passwords could be guessed. Argon2id makes each
 guess slow, but not slow enough to rely on alone.

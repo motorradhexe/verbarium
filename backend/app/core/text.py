@@ -18,9 +18,9 @@ def normalise(value: str) -> str:
 def build_search_text(*parts: str | list[str] | None) -> str:
     """The haystack for one term entry.
 
-    Covers term, definition, synonyms, and NoGo alternatives, as
-    `REQUIREMENTS.md` requires. Maintained on write: searching inside a JSON
-    column is not portable between the two backends, and normalising at query
+    Covers every designation and the definition, as `REQUIREMENTS.md`
+    requires. Maintained on write: searching across child rows is not
+    portable between the two backends, and normalising at query
     time would rule out using an index later.
     """
     pieces: list[str] = []

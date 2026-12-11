@@ -11,7 +11,10 @@ own API key.
 
 **Status: early development.** Usable end to end: set up an instance, sign in,
 create concepts with an entry per language, move them through the review
-workflow, and find them again through search, filters, and the gap view. The
+workflow, and find them again through search, filters, and the gap view.
+Every designation carries its own usage status, usage note, and grammar.
+Reviewers work from a review queue and claim entries; contributors follow
+their own proposals; a duplicate hint warns while typing. The
 interface is available in German and English. Import, export, and AI
 enrichment are next. See
 [`REQUIREMENTS.md`](REQUIREMENTS.md)

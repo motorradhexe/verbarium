@@ -34,7 +34,7 @@ CanAdminister = Depends(require_role(Role.ADMIN))
 
 SearchQuery = Annotated[
     str | None,
-    Query(description="Text across terms, definitions, synonyms, and NoGo alternatives"),
+    Query(description="Text across all designations and definitions"),
 ]
 LanguageFilter = Annotated[
     str | None, Query(description="Only concepts that have an entry in this language")

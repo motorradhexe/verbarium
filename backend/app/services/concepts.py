@@ -43,7 +43,7 @@ class SuccessorMustDiffer(Exception):
 class ConceptFilters:
     """What the term list can be narrowed by. → D12"""
 
-    #: Free text over term, definition, synonyms, and NoGo alternatives. → D16
+    #: Free text over all designations and the definition. → D16
     query: str | None = None
     #: Only concepts that have an entry in this language.
     language: str | None = None
