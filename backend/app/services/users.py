@@ -84,3 +84,14 @@ def update_user(db: Session, user: User, request: UserUpdateRequest) -> User:
         end_all_sessions_for(db, user)
 
     return user
+
+
+def reset_password(db: Session, user: User, new_password: str) -> None:
+    """Set a password chosen by an Admin and end the account's sessions.
+
+    Whoever was signed in as this account — the owner on another device, or
+    someone who should not be — has to sign in again with the new password.
+    """
+    user.password_hash = hash_password(new_password)
+    db.commit()
+    end_all_sessions_for(db, user)

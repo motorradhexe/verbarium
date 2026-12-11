@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.text import normalise
 from app.db.base import utcnow
-from app.models.concept import Concept, Domain
+from app.models.concept import Concept, Domain, concept_domains
 from app.models.enums import ConceptLifecycle, HistoryEntityType, TermStatus
 from app.models.term import TermEntry
 from app.models.user import User
@@ -328,3 +328,32 @@ def create_domain(db: Session, name: str) -> Domain:
     db.add(domain)
     db.commit()
     return domain
+
+
+class DomainInUse(Exception):
+    """A domain cannot be deleted while concepts are filed under it."""
+
+    def __init__(self, concepts: int) -> None:
+        super().__init__(concepts)
+        self.concepts = concepts
+
+
+def rename_domain(db: Session, domain: Domain, name: str) -> Domain:
+    """Raises IntegrityError when the name is taken; the caller rolls back."""
+    domain.name = name.strip()
+    db.commit()
+    return domain
+
+
+def delete_domain(db: Session, domain: Domain) -> None:
+    """Refuses while concepts use the domain: deleting it would silently
+    remove their classification."""
+    in_use = db.scalar(
+        select(func.count())
+        .select_from(concept_domains)
+        .where(concept_domains.c.domain_id == domain.id)
+    )
+    if in_use:
+        raise DomainInUse(in_use)
+    db.delete(domain)
+    db.commit()
