@@ -25,7 +25,7 @@ HTTPS, or `http://localhost` for a trial.
 **"Too many failed sign-ins".** The throttling (see [Security](security.md))
 lifts after 15 minutes. Restarting the backend lifts it at once.
 
-**Someone forgot their password.** See [Accounts](accounts.md#changing-role-or-deactivating).
+**Someone forgot their password.** See [Setting a new password](accounts.md#setting-a-new-password).
 
 **"Someone else changed this entry".** Two people edited the same entry; the
 later save was refused so that nothing is overwritten. Reload and edit again.

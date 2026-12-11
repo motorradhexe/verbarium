@@ -414,6 +414,13 @@ entries needs a rule — proposal: block it and point at the affected entries,
 rather than cascading a delete. Language codes stay ISO 639-1 and are
 validated against it, so the configured set cannot drift into free text.
 
+**Implemented (2026-12-11):** admins edit the set on the Administration page
+through `PUT /api/workspace/languages`, which takes the complete, ordered list.
+Removing a language that entries still use is refused with 409 and the number
+of entries; the foreign key's `ON DELETE RESTRICT` backs this up. One language
+always remains. The order is the column order of the term list, and every
+language picker in the interface offers only configured languages.
+
 ---
 
 ## D15 — Authentication

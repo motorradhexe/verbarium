@@ -17,10 +17,11 @@ nav:
       - Der Prüfablauf: user/workflow.md
       - Prüfen: user/review.md
       - Concepts außer Dienst stellen: user/retire.md
+      - Dein Konto: user/account.md
   - Administration:
       - Installation: admin/install.md
       - Ersteinrichtung: admin/first-run.md
-      - Konten und Domänen: admin/accounts.md
+      - Konten, Sprachen und Domänen: admin/accounts.md
       - Konfiguration: admin/configuration.md
       - Sicherung und Wiederherstellung: admin/backup.md
       - Updates: admin/updates.md

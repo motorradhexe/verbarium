@@ -29,7 +29,7 @@ Anmeldung.** Der Browser hat das sichere Cookie verworfen, weil die Seite
 hebt sie sofort auf.
 
 **Jemand hat sein Passwort vergessen.** Siehe
-[Konten](accounts.md#rolle-andern-oder-konto-deaktivieren).
+[Passwort neu setzen](accounts.md#passwort-neu-setzen).
 
 **„Jemand anderes hat diesen Eintrag inzwischen geändert“.** Zwei Personen
 haben denselben Eintrag bearbeitet; das spätere Speichern wurde abgewiesen,

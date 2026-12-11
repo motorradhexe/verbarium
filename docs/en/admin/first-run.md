@@ -14,9 +14,8 @@ A fresh instance has no accounts. The first visit opens the setup wizard.
 
 After **Set up**, the wizard closes for good, and you can sign in.
 
-!!! warning "Choose the content languages carefully"
-    The languages cannot yet be changed after setup, although the wizard
-    says otherwise. This is planned. Until then, list every language you
-    expect to need.
+You can add, reorder, and — as long as no entries use them — remove content
+languages later under **Administration**.
 
-Next: create accounts for your team — see [Accounts and domains](accounts.md).
+Next: create accounts for your team — see
+[Accounts, languages, and domains](accounts.md).

@@ -1,79 +1,86 @@
-# Konten und Domänen
+# Konten, Sprachen und Domänen
 
-Selbst registrieren kann sich niemand: Jedes Konto legt ein Administrator an.
+Selbst registrieren kann sich niemand: Jedes Konto legt ein Administrator
+an. Das geschieht auf der Seite **Verwaltung** in der Navigation.
 
-!!! note "Vorerst über die API"
-    Für Konten und Domänen gibt es noch keine Seite in der Oberfläche. Bis
-    dahin nutzt du die interaktive API-Dokumentation – dafür reicht ein
-    Browser.
+| Abschnitt | Wer ihn sieht |
+|---|---|
+| Konten | Administratoren |
+| Arbeitsbereich (Name, Inhaltssprachen) | Administratoren |
+| Domänen | Bearbeiter und höher |
 
-## Die interaktive API-Dokumentation nutzen
+![Die Verwaltung mit Konten und Arbeitsbereich](../assets/screenshots/admin.png)
 
-1. Melde dich als Administrator bei Verbarium an.
-2. Öffne im selben Browser `https://<deine Instanz>/docs`.
-3. Klapp eine Operation auf, wähle **Try it out**, fülle den Request-Body
-   aus und wähle **Execute**. Dein Sitzungscookie wird automatisch
-   mitgeschickt.
+## Konten
 
-## Ein Konto anlegen
+### Ein Konto anlegen
 
-Operation **POST /api/users** – *Create an account*:
+Fülle unter **Konto anlegen** Name, E-Mail-Adresse und ein vorläufiges
+Passwort mit mindestens 12 Zeichen aus und wähle eine **Rolle** – siehe
+[Rollen](../user/roles.md). Gib das Passwort auf einem getrennten Weg
+weiter und bitte darum, es nach der ersten Anmeldung unter
+[Dein Konto](../user/account.md) zu ändern.
 
-```json
-{
-  "email": "rita@example.org",
-  "display_name": "Rita Reviewer",
-  "password": "ein vorläufiges Passwort mit 12+ Zeichen",
-  "role": "reviewer"
-}
-```
+### Rolle ändern oder Konto deaktivieren
 
-Rollen: `viewer` (Leser), `contributor` (Einreicher), `editor` (Bearbeiter),
-`reviewer` (Prüfer), `approver` (Freigeber), `admin` (Administrator) – siehe
-[Rollen](../user/roles.md). Ohne `role` wird das Konto ein Leserkonto.
+Die Rolle änderst du direkt in der Tabelle; die Änderung gilt sofort.
+**Deaktivieren** sperrt ein Konto: Es kann sich nicht mehr anmelden, und
+seine offenen Sitzungen enden sofort. Sein Name bleibt an allem stehen, was
+es angelegt oder freigegeben hat. **Aktivieren** hebt das wieder auf.
 
-Gib das Passwort auf einem getrennten Weg weiter. Ändern lässt es sich mit
-**POST /api/auth/password** (`current_password`, `new_password`).
+Das letzte aktive Administratorkonto lässt sich weder deaktivieren noch
+herabstufen.
 
-## Rolle ändern oder Konto deaktivieren
+### Passwort neu setzen
 
-Operation **PATCH /api/users/{user_id}** – *Update an account*. Die ID
-liefert **GET /api/users**. Schick nur, was sich ändert:
+Hat jemand sein Passwort vergessen, wähle in seiner Zeile **Passwort neu
+setzen**, gib ein neues Passwort ein und speichere. Alle Sitzungen der
+Person enden. Gib das Passwort auf einem getrennten Weg weiter und bitte
+darum, es danach selbst zu ändern.
 
-```json
-{ "role": "approver" }
-```
+## Inhaltssprachen
 
-```json
-{ "is_active": false }
-```
+Unter **Arbeitsbereich** stehen die Sprachen, in denen deine Terme geführt
+werden. Ihre Reihenfolge ist die Spaltenreihenfolge der Termliste und die
+Reihenfolge in den Auswahllisten.
 
-Ein deaktiviertes Konto kann sich nicht mehr anmelden, und seine offenen
-Sitzungen enden sofort. Sein Name bleibt an allem stehen, was es angelegt
-oder freigegeben hat. Das letzte aktive Administratorkonto lässt sich weder
-deaktivieren noch herabstufen.
+- **Hinzufügen:** ISO-639-1-Code eingeben (`fr`, `it` …) und
+  **+ Sprache hinzufügen** wählen.
+- **Umordnen:** Mit **↑** rückt eine Sprache einen Platz nach oben.
+- **Entfernen:** Nur eine Sprache ohne Einträge lässt sich entfernen. Gibt es
+  noch Einträge, nennt Verbarium ihre Anzahl und lässt die Sprache stehen.
+  Eine Sprache bleibt immer.
 
-!!! warning "Vergessene Passwörter"
-    Ein Administrator kann das Passwort einer anderen Person noch nicht neu
-    setzen. Bis das möglich ist: Konto deaktivieren und ein neues anlegen.
+Änderungen gelten erst nach **Sprachen speichern**.
+
+![Ein Hinweis, dass eine Sprache noch Einträge hat](../assets/screenshots/languages-in-use.png)
 
 ## Domänen
 
-Bearbeiter und höher legen Domänen mit **POST /api/domains** an:
-
-```json
-{ "name": "Zubereitung" }
-```
+Domänen sind die Sachgebiete, denen Concepts zugeordnet werden. Bearbeiter
+und höher legen sie unter **Neue Domäne** an, benennen sie um oder löschen
+sie. Eine Domäne, der noch Concepts zugeordnet sind, lässt sich nicht
+löschen: Nimm sie zuerst aus diesen Concepts heraus.
 
 Neue Domänen erscheinen in der Auswahl beim *Neuen Term* und im Filter der
-Termliste. Die Domänen eines Concepts wählst du beim Anlegen; später ändern
-lassen sie sich über **PATCH /api/concepts/{id}** (`domain_ids` und die
-aktuelle `version` des Concepts).
+Termliste. Die Domänen eines einzelnen Concepts änderst du auf seiner Seite
+mit **Domänen ändern**.
 
-## Mit curl
+## Für Skripte: die API
 
-Dieselben Aufrufe funktionieren aus einem Skript. Einmal anmelden und das
-Cookie aufheben:
+Alles auf dieser Seite geht auch über die [REST-API](../integration/api.md),
+etwa um viele Konten auf einmal anzulegen:
+
+| Aufgabe | Aufruf |
+|---|---|
+| Konto anlegen | `POST /api/users` |
+| Rolle ändern, deaktivieren | `PATCH /api/users/{id}` |
+| Passwort neu setzen | `POST /api/users/{id}/password` |
+| Name des Arbeitsbereichs | `PATCH /api/workspace` |
+| Inhaltssprachen (vollständige, geordnete Liste) | `PUT /api/workspace/languages` |
+| Domäne anlegen, umbenennen, löschen | `POST /api/domains`, `PATCH`/`DELETE /api/domains/{id}` |
+
+Einmal anmelden und das Cookie aufheben:
 
 ```bash
 curl -c cookies.txt -H 'Content-Type: application/json' \
@@ -84,3 +91,7 @@ curl -b cookies.txt -H 'Content-Type: application/json' \
   -d '{"email": "rita@example.org", "display_name": "Rita Reviewer", "password": "…", "role": "reviewer"}' \
   https://terms.example.org/api/users
 ```
+
+Rollen in der API: `viewer` (Leser), `contributor` (Einreicher), `editor`
+(Bearbeiter), `reviewer` (Prüfer), `approver` (Freigeber), `admin`
+(Administrator).

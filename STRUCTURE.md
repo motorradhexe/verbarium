@@ -38,8 +38,9 @@ backend/
 │   │       ├── health.py GET /health
 │   │       ├── setup.py  First-run wizard
 │   │       ├── auth.py   Login, logout, own profile and password
-│   │       ├── users.py  Account management, Admin only
-│   │       ├── domains.py Subject fields
+│   │       ├── users.py  Account management and password reset, Admin only
+│   │       ├── workspace.py Workspace name and content languages (D14)
+│   │       ├── domains.py Subject fields: create, rename, delete
 │   │       ├── concepts.py Concepts, the term list, adding entries
 │   │       └── terms.py  Entries, workflow, assignment, history
 │   ├── core/
@@ -137,13 +138,16 @@ Local accounts, no self-registration. → D15
 | Login, sessions, password change | `app/services/auth.py` |
 | Signed-in user, role checks | `app/api/deps.py` |
 | First-run wizard | `app/services/setup.py` |
+| Accounts, password reset by an admin | `app/services/users.py` |
+| Workspace name, content languages | `app/services/workspace.py` |
 
 The token in the cookie is 256 bits of randomness; only its SHA-256 is stored,
 so a leaked database yields no usable sessions. The cookie is HTTP-only and
 `SameSite=Lax`; set `VERBARIUM_SESSION_COOKIE_SECURE=true` behind HTTPS.
 
-Sessions live in the database so that logout, a password change, and
-deactivating an account all take effect immediately rather than at expiry.
+Sessions live in the database so that logout, a password change, a reset by
+an admin, and deactivating an account all take effect immediately rather than
+at expiry.
 
 Routes declare what they need as a dependency:
 
@@ -196,10 +200,14 @@ frontend/
 │   │   ├── strings.ts   German and English
 │   │   └── index.tsx    Provider, language detection
 │   ├── components/      Layout, badges, loading and error states; DesignationList,
-│   │                    Assignment (claim/release), DuplicateHint
+│   │                    Assignment (claim/release), DuplicateHint, LanguageSelect,
+│   │                    ConceptControls (domain editor, retire dialog)
+│   ├── workspace/       useWorkspace (configured languages, loaded once),
+│   │                    language helpers, localised admin conflicts
 │   └── pages/           Setup, Login, TermList, NewConcept, ConceptDetail,
-│                        EntryEditor, ReviewQueue; designations.ts holds the
-│                        designation validation shared by both editors
+│                        EntryEditor, ReviewQueue, Admin, Account;
+│                        designations.ts holds the designation validation
+│                        shared by both editors
 ├── index.html
 ├── vite.config.ts       Dev server, /api and /health proxy to the backend
 └── package.json

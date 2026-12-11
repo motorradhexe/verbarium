@@ -16,10 +16,8 @@ Einrichtungsassistent.
 Nach **Einrichten** schließt sich der Assistent endgültig, und du kannst
 dich anmelden.
 
-!!! warning "Inhaltssprachen mit Bedacht wählen"
-    Die Sprachen lassen sich nach der Einrichtung noch nicht ändern, auch
-    wenn der Assistent anderes sagt. Das ist geplant. Bis dahin gib alle
-    Sprachen an, die du voraussichtlich brauchst.
+Die Inhaltssprachen kannst du später unter **Verwaltung** ergänzen,
+umordnen und – solange es keine Einträge in ihnen gibt – entfernen.
 
 Als Nächstes legst du Konten für dein Team an – siehe
-[Konten und Domänen](accounts.md).
+[Konten, Sprachen und Domänen](accounts.md).

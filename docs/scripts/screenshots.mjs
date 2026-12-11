@@ -219,7 +219,8 @@ for (const { lang, locale } of LANGS) {
   await editor.locator('fieldset').first().screenshot({ path: OUT(lang) + 'designations.png' })
 
   await editor.goto(`${BASE}/concepts/new`)
-  await editor.locator('input.input--code').fill('de')
+  await editor.locator('select.select--language option[value=de]').waitFor({ state: 'attached' })
+  await editor.locator('select.select--language').selectOption('de')
   await editor.locator('fieldset input').first().fill('Mahlfeinheit')
   await editor.locator('aside.hint').waitFor()
   await editor.shoot('duplicate-hint')
@@ -227,7 +228,30 @@ for (const { lang, locale } of LANGS) {
   await editor.goto(`${BASE}/concepts/${oldMachine.id}`)
   await editor.locator('article').first().waitFor()
   await editor.shoot('retired')
+
+  // The retire dialog with a successor chosen — cancelled, nothing changes.
+  await editor.goto(`${BASE}/concepts/${roast.id}`)
+  await editor.locator('article').first().waitFor()
+  await editor.getByRole('button', { name: t('Außer Dienst stellen', 'Retire') }).click()
+  const dialog = editor.locator('form.panel').first()
+  await dialog.locator('input[type=search]').pressSequentially('Kaffeevoll')
+  await dialog.getByRole('button', { name: t('Auswählen', 'Choose') }).first().click()
+  await dialog.screenshot({ path: OUT(lang) + 'retire-successor.png' })
+  await dialog.getByRole('button', { name: t('Abbrechen', 'Cancel') }).click()
   await editor.context().close()
+
+  // Administration: accounts and workspace, then a language that is in use.
+  const ada = await page(lang, locale, 'admin')
+  await ada.goto(`${BASE}/admin`)
+  await ada.locator('tbody tr').first().waitFor()
+  await ada.locator('.language-list li').first().waitFor()
+  await ada.shoot('admin')
+  const workspace = ada.locator('section.panel').nth(1)
+  await workspace.getByRole('button', { name: t('Entfernen: de', 'Remove: de') }).click()
+  await workspace.getByRole('button', { name: t('Sprachen speichern', 'Save languages') }).click()
+  await workspace.locator('[role=alert]').waitFor()
+  await workspace.screenshot({ path: OUT(lang) + 'languages-in-use.png' })
+  await ada.context().close()
 
   const reviewer = await page(lang, locale, 'reviewer')
   await reviewer.goto(`${BASE}/queue`)

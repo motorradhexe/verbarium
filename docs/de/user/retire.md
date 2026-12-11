@@ -5,20 +5,22 @@ gelöscht. Es bleibt auffindbar – wer auf den alten Term stößt, erfährt, wa
 ihn ersetzt hat.
 
 Bearbeiter und höher wählen auf der Seite des Concepts **Außer Dienst
-stellen**. **Wieder in Dienst nehmen** macht das rückgängig. Der
-Prüfstatus der Einträge bleibt davon unberührt.
+stellen**:
+
+1. Gibt es ein Concept, das dieses ersetzt, such es unter **Nachfolger
+   suchen** und wähle **Auswählen**. Ohne Nachfolger lässt du das Feld leer.
+2. Bestätige mit **Außer Dienst stellen**.
+
+![Außer Dienst stellen mit Nachfolger](../assets/screenshots/retire-successor.png)
+
+**Wieder in Dienst nehmen** macht das rückgängig. Der Prüfstatus der
+Einträge bleibt davon unberührt.
 
 Ein außer Dienst gestelltes Concept ist in der Liste und auf seiner Seite
-als *Veraltet* gekennzeichnet. Ist ein Nachfolger eingetragen, verlinkt die
-Seite ihn unter **Ersetzt durch**.
+als *Außer Dienst* gekennzeichnet. Ist ein Nachfolger eingetragen, verlinkt
+die Seite ihn unter **Ersetzt durch**.
 
 ![Ein außer Dienst gestelltes Concept mit Nachfolger](../assets/screenshots/retired.png)
-
-!!! note "Einen Nachfolger eintragen"
-    Die Oberfläche stellt ein Concept ohne Nachfolger außer Dienst. Einen
-    Nachfolger trägst du über die API ein: `POST /api/concepts/{id}/deprecate`
-    mit `{"superseded_by_id": "<ID des Nachfolgers>"}` – siehe
-    [REST-API](../integration/api.md).
 
 Mit dem Filter **Lebenszyklus** in der Termliste zeigst du nur aktive oder
 nur außer Dienst gestellte Concepts.

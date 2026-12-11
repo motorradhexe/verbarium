@@ -5,17 +5,22 @@ Ab der Rolle Einreicher kannst du Concepts anlegen. Wähle in der Termliste
 
 ## Ein neues Concept
 
-1. Wähle die **Sprache** des ersten Eintrags.
+1. Wähle die **Sprache** des ersten Eintrags aus der Liste der
+   Inhaltssprachen.
 2. Trage die **Benennungen** ein (siehe unten). Die erste ist die bevorzugte
    Benennung.
 3. Ergänze eine **Definition**. Zum Speichern ist sie nicht nötig, zum
    Freigeben schon.
-4. Wähle bei Bedarf eine **Domäne**.
+4. Wähle bei Bedarf eine **Domäne**. Bearbeiter und höher ändern die
+   Domänen später auf der Seite des Concepts mit **Domänen ändern**.
 5. Wähle **Speichern**. Der Eintrag beginnt als *Entwurf*: Niemand muss
    etwas tun, bis du ihn einreichst.
 
 Eine weitere Sprache ergänzt du später auf der Seite des Concepts mit
-**Sprache ergänzen**. Jedes Concept hat höchstens einen Eintrag je Sprache.
+**Sprache ergänzen**. Jedes Concept hat höchstens einen Eintrag je Sprache;
+die Auswahl bietet nur Sprachen an, die noch fehlen. Fehlt eine Sprache
+ganz, ergänzt sie ein Administrator unter
+[Verwaltung](../admin/accounts.md#inhaltssprachen).
 
 ## Benennungen
 

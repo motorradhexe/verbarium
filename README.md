@@ -65,7 +65,8 @@ Open http://localhost:5173. A fresh instance has no accounts, so the setup
 wizard appears: name the workspace, choose the content languages, and create
 the first Admin. It closes itself once an account exists.
 
-Further accounts are created by an Admin — there is no self-registration.
+Further accounts are created by an Admin on the Administration page — there is
+no self-registration.
 
 ### With PostgreSQL
 

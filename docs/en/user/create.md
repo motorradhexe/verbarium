@@ -5,17 +5,20 @@ list.
 
 ## A new concept
 
-1. Choose the **language** of the first entry.
+1. Choose the **language** of the first entry from the content languages.
 2. Enter the **designations** (see below). The first one is the preferred
    designation.
 3. Add a **definition**. It is not required for saving, but an entry cannot
    be approved without one.
-4. Optionally choose a **domain**.
+4. Optionally choose a **domain**. Editors and above change the domains
+   later on the concept page with **Change domains**.
 5. Select **Save**. The entry starts as a *Draft*: nobody has to act on it
    until you submit it.
 
 To add another language later, open the concept and select **Add a language**.
-Each concept has at most one entry per language.
+Each concept has at most one entry per language; the picker offers only the
+languages still missing. If a language is not available at all, an admin adds
+it under [Administration](../admin/accounts.md#content-languages).
 
 ## Designations
 

@@ -7,10 +7,10 @@ alles, was die Rollen darüber in der Tabelle können, und mehr.
 |---|---|
 | Leser | Alle Concepts und Einträge lesen, auch nicht freigegebene – sie sind mit ihrem Status gekennzeichnet. Anmerkungen aus der Prüfung lesen. |
 | Einreicher | Concepts anlegen und Sprachen ergänzen. Entwürfe zur Prüfung einreichen. Die **eigenen** Einträge korrigieren, solange sie Entwürfe sind. *Meine Vorschläge* nutzen. |
-| Bearbeiter | Jeden Eintrag bearbeiten, auch die internen Anmerkungen, die nur Bearbeiter und höher sehen. Den Änderungsverlauf lesen. Concepts außer Dienst stellen und wieder in Dienst nehmen. Domänen anlegen. |
+| Bearbeiter | Jeden Eintrag bearbeiten, auch die internen Anmerkungen, die nur Bearbeiter und höher sehen. Den Änderungsverlauf lesen. Concepts außer Dienst stellen und wieder in Dienst nehmen. Domänen anlegen, umbenennen und löschen. |
 | Prüfer | Die Seite *Prüfung* nutzen. Prüfungen beginnen, Überarbeitung erbitten, Einträge übernehmen und abgeben. |
 | Freigeber | Einträge freigeben und ablehnen. |
-| Administrator | Konten anlegen und verwalten. Concepts löschen. |
+| Administrator | Konten anlegen und verwalten, Passwörter neu setzen. Inhaltssprachen festlegen. Concepts löschen. |
 
 Die Oberfläche bietet nur an, was deine Rolle erlaubt. Der Server prüft
 zusätzlich jede Aktion; eine abgewiesene Anfrage bedeutet also, dass die

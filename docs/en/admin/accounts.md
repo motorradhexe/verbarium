@@ -1,75 +1,83 @@
-# Accounts and domains
+# Accounts, languages, and domains
 
-There is no self-registration: an admin creates every account.
+Nobody can register themselves: an admin creates every account. You do this
+on the **Administration** page in the navigation.
 
-!!! note "Through the API for now"
-    Managing accounts and domains has no page in the interface yet. Until it
-    has, use the interactive API documentation, which needs nothing but a
-    browser.
+| Section | Who sees it |
+|---|---|
+| Accounts | Admins |
+| Workspace (name, content languages) | Admins |
+| Domains | Editors and above |
 
-## Using the interactive API documentation
+![The administration page with accounts and workspace](../assets/screenshots/admin.png)
 
-1. Sign in to Verbarium as an admin.
-2. In the same browser, open `https://<your instance>/docs`.
-3. Open an operation, select **Try it out**, fill in the request body, and
-   select **Execute**. Your session cookie is sent along automatically.
+## Accounts
 
-## Creating an account
+### Creating an account
 
-Operation **POST /api/users** — *Create an account*:
+Under **Create an account**, enter a name, an email address, and a
+temporary password of at least 12 characters, and choose a **Role** — see
+[Roles](../user/roles.md). Pass the password on separately and ask the
+person to change it after their first sign-in under
+[Your account](../user/account.md).
 
-```json
-{
-  "email": "rita@example.org",
-  "display_name": "Rita Reviewer",
-  "password": "a temporary password of 12+ characters",
-  "role": "reviewer"
-}
-```
+### Changing role or deactivating
 
-Roles: `viewer`, `contributor`, `editor`, `reviewer`, `approver`, `admin` —
-see [Roles](../user/roles.md). Without `role`, the account is a viewer.
+Change the role right in the table; it applies at once. **Deactivate** locks
+an account: it can no longer sign in, and its open sessions end immediately.
+Its name stays on everything it created or approved. **Reactivate** undoes
+this.
 
-Give the person their password through a separate channel. They can change it
-with **POST /api/auth/password** (`current_password`, `new_password`).
+The last active admin account can be neither deactivated nor demoted.
 
-## Changing role or deactivating
+### Setting a new password
 
-Operation **PATCH /api/users/{user_id}** — *Update an account*. Get the id from
-**GET /api/users**. Send only what changes:
+If someone has forgotten their password, select **Set a new password** in
+their row, enter a new one, and save. All of the person's sessions end. Pass
+the password on separately and ask them to change it afterwards.
 
-```json
-{ "role": "approver" }
-```
+## Content languages
 
-```json
-{ "is_active": false }
-```
+Under **Workspace** you see the languages your terms are kept in. Their order
+is the column order of the term list and the order in the pickers.
 
-A deactivated account cannot sign in, and its open sessions end at once. Its
-name stays on everything it created or approved. Verbarium refuses to
-deactivate or demote the last active admin.
+- **Add:** enter an ISO 639-1 code (`fr`, `it` …) and select
+  **+ Add a language**.
+- **Reorder:** **↑** moves a language up one place.
+- **Remove:** only a language without entries can be removed. If entries
+  still use it, Verbarium says how many and keeps the language. One language
+  always remains.
 
-!!! warning "Forgotten passwords"
-    An admin cannot set a new password for someone else yet. Until that
-    exists, deactivate the account and create a new one.
+Changes apply once you select **Save languages**.
+
+![A message that a language still has entries](../assets/screenshots/languages-in-use.png)
 
 ## Domains
 
-Editors and above create domains with **POST /api/domains**:
+Domains are the subject fields concepts are filed under. Editors and above
+create them under **New domain**, rename them, or delete them. A domain that
+concepts are still filed under cannot be deleted: remove it from those
+concepts first.
 
-```json
-{ "name": "Preparation" }
-```
+New domains appear in the picker for a *New term* and in the term list
+filter. You change the domains of a single concept on its page with
+**Change domains**.
 
-New domains appear in the domain list of the *New term* form and in the term
-list filter. A concept's domains are chosen when it is created; changing them
-later is possible through **PATCH /api/concepts/{id}** (`domain_ids` and the
-concept's current `version`).
+## For scripts: the API
 
-## With curl
+Everything on this page also works through the [REST API](../integration/api.md),
+for example to create many accounts at once:
 
-The same calls work from a script. Sign in once and keep the cookie:
+| Task | Call |
+|---|---|
+| Create an account | `POST /api/users` |
+| Change role, deactivate | `PATCH /api/users/{id}` |
+| Set a new password | `POST /api/users/{id}/password` |
+| Workspace name | `PATCH /api/workspace` |
+| Content languages (complete, ordered list) | `PUT /api/workspace/languages` |
+| Create, rename, delete a domain | `POST /api/domains`, `PATCH`/`DELETE /api/domains/{id}` |
+
+Sign in once and keep the cookie:
 
 ```bash
 curl -c cookies.txt -H 'Content-Type: application/json' \
@@ -80,3 +88,6 @@ curl -b cookies.txt -H 'Content-Type: application/json' \
   -d '{"email": "rita@example.org", "display_name": "Rita Reviewer", "password": "…", "role": "reviewer"}' \
   https://terms.example.org/api/users
 ```
+
+Roles in the API: `viewer`, `contributor`, `editor`, `reviewer`, `approver`,
+`admin`.
