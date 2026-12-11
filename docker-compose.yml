@@ -67,7 +67,7 @@ services:
     restart: unless-stopped
 
   db:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     profiles: ["postgres"]
     environment:
       POSTGRES_USER: ${VERBARIUM_POSTGRES_USER:-verbarium}
@@ -76,7 +76,10 @@ services:
     ports:
       - "${VERBARIUM_POSTGRES_PORT:-5432}:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      # From PostgreSQL 18 the image keeps its data in a versioned
+      # subdirectory (/var/lib/postgresql/18/docker), so the volume mounts one
+      # level up. That also lets a later major upgrade (pg_upgrade) see both.
+      - postgres_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${VERBARIUM_POSTGRES_USER:-verbarium}"]
       interval: 10s

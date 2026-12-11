@@ -7,8 +7,10 @@ roadmap in `REQUIREMENTS.md`.
 
 ```
 verbarium/
-├── .github/workflows/  CI: lint, tests on both databases, compose smoke test
-├── backend/            FastAPI application (Python 3.11+)
+├── .github/
+│   ├── workflows/      CI: lint, tests on both databases, compose smoke test
+│   └── dependabot.yml  Weekly dependency updates (uv, npm, Actions, Docker)
+├── backend/            FastAPI application (Python 3.13+, uv)
 ├── frontend/           React application (Vite + TypeScript)
 ├── docs/               Design decisions and background
 ├── docker-compose.yml  Development stack: backend, frontend, optional PostgreSQL
@@ -58,7 +60,8 @@ backend/
 ├── tests/                pytest suite, mirrors the app/ layout
 ├── alembic.ini
 ├── Dockerfile
-└── pyproject.toml        Dependencies and tooling config
+├── pyproject.toml        Dependencies and tooling config
+└── uv.lock               Exact dependency versions; image and CI install from it
 ```
 
 **Where things go as the project grows**
@@ -269,9 +272,9 @@ web server, no bind mounts) is a separate concern and comes later.
 
 | Job | What it checks |
 |---|---|
-| `backend` | ruff, migrations up/down/up, and pytest, once against SQLite and once against PostgreSQL |
-| `runtime-dependencies` | The app imports after `pip install .` without the dev extras |
-| `frontend` | `npm ci`, type check, production build, `npm audit` |
+| `backend` | ruff, migrations up/down/up, and pytest, once against SQLite and once against PostgreSQL (Python 3.13), plus SQLite on Python 3.14. Installs with `uv sync --frozen`, so a stale `uv.lock` fails the job |
+| `runtime-dependencies` | The app imports after `uv sync --no-dev` — the image's install — without the dev extras |
+| `frontend` | `npm ci`, ESLint, tests, type check, production build, `npm audit` |
 | `stack` | `docker compose up` in both database configurations, asserting the health payload, that the schema exists, the frontend shell, and the dev server proxy |
 
 The `stack` job is the one that matters for "does it actually run": it builds

@@ -58,16 +58,19 @@ docker compose --profile postgres up
 
 ## Running without Docker
 
-**Backend** (Python 3.11+):
+**Backend** (Python 3.13+, [uv](https://docs.astral.sh/uv/)):
 
 ```bash
 cd backend
-python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
-alembic upgrade head
-uvicorn app.main:app --reload
-pytest
+uv sync --extra dev
+uv run alembic upgrade head
+uv run uvicorn app.main:app --reload
+uv run pytest
 ```
+
+Dependencies are pinned in `backend/uv.lock`. After changing them in
+`pyproject.toml`, run `uv lock` and commit both files; CI refuses a lockfile
+that no longer matches.
 
 **Frontend** (Node 22.12+):
 
@@ -97,6 +100,12 @@ docker compose up --build --renew-anon-volumes frontend
 
 **Start from a clean database.** `docker compose down -v` removes the SQLite
 and PostgreSQL volumes along with the containers.
+
+**Volumes from before PostgreSQL 18.** The stack moved from PostgreSQL 16 to
+18, and the backend now runs as an unprivileged user. A volume created by the
+earlier setup fails on both counts — PostgreSQL refuses a data directory from
+another major version, and the backend cannot write to a root-owned SQLite
+volume. In development, recreate them with `docker compose down -v`.
 
 ## Tech stack
 
