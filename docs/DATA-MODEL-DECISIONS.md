@@ -18,7 +18,9 @@ which questions are still open.
 
 D1 and D7–D10 were decided on 2026-08-03 and carry a **Decision** note.
 D17–D19 arose while implementing and follow the recommendation given at the
-time; say so if you want any of them the other way.
+time; say so if you want any of them the other way. D20–D22 were added on
+2026-12-11: D20 and D21 came out of assessing Terminology Augmented
+Generation and await a decision, D22 is implemented.
 
 | # | Question | Outcome |
 |---|---|---|
@@ -41,6 +43,9 @@ time; say so if you want any of them the other way.
 | D17 | Concept status roll-up | Proposed — lowest status across languages |
 | D18 | Visibility of `notes` | Proposed — editorial roles only, blanked not omitted |
 | D19 | Editing an approved entry | Proposed — substantive edits require re-approval |
+| D20 | Term autonomy | Proposed — every designation its own record, before v1.0 |
+| D21 | Terminology Augmented Generation | Proposed — deterministic lookup, compact output, staged |
+| D22 | Login throttling | Proposed — per address, in process, implemented |
 
 ---
 
@@ -508,3 +513,129 @@ a source should not cost a review cycle.
 meaning a reviewer signed off on. It lives in `SUBSTANTIVE_FIELDS` in
 `app/services/workflow.py`, as one list to change if the boundary turns out
 to sit elsewhere in practice.
+
+---
+
+## D20 — Term autonomy: every designation its own record
+
+**Status:** Proposed — awaiting decision; nothing implemented (2026-12-11)
+
+Verbarium is concept-oriented, but a term entry holds one preferred term and
+two plain text lists, `synonyms` and `nogo_alternatives`. A synonym or a
+forbidden variant therefore cannot carry anything of its own: no usage note
+("forbidden because it means something else in Legal"), no grammar, no
+source, no indication whether it is an abbreviation.
+
+Terminology practice calls the missing principle *term autonomy*: every
+designation is an entity with its own data, next to concept orientation and
+data elementarity. TBX, which the v1.0 export promises, is built on it. It
+also decides how useful the termbase is to generative AI (D21). Kaleidoscope
+tested which data categories help a language model most[^tag] and named
+definition with source, examples, subject classification, **usage status**,
+**usage notes**, and **grammatical information**. The first three exist; the
+last three do not, and two of them belong to the individual designation, not
+to the entry.
+
+**Recommendation:** a `Designation` table under `TermEntry`, one row per
+designation, with
+
+| Field | Notes |
+|---|---|
+| `text` | The designation itself |
+| `usage_status` | preferred, admitted, deprecated, forbidden — exactly one preferred per entry |
+| `usage_note` | Shown to everyone, unlike `notes` (D18), which stays internal |
+| `term_type` | Optional: full form, abbreviation, acronym, short form |
+| `part_of_speech`, `gender`, `number` | Optional grammar, the point where German and loan words differ |
+| `source` | Where this designation is attested |
+
+`term`, `synonyms`, and `nogo_alternatives` become views onto these rows. A
+migration converts existing data: `term` → preferred, each synonym →
+admitted, each NoGo alternative → forbidden.
+
+**Why now:** every argument in this file for settling the model before the
+first release with real data applies with more force here. After import and
+TBX export exist, the change touches three formats as well as the schema.
+
+**Consequences:** search (D16), the duplicate hint, D19's list of substantive
+fields, history, and the entry editor all move from three fields to one
+collection. The entry editor needs a designation list instead of two tag
+inputs — the largest single piece of work.
+
+---
+
+## D21 — Terminology Augmented Generation (TAG)
+
+**Status:** Proposed — awaiting decision; nothing implemented (2026-12-11)
+
+So far AI flows one way: into the termbase (Pull and Push Mode). TAG is the
+other direction — approved terminology goes into the prompts of a language
+model, so that generated text uses the right terms and avoids forbidden
+ones.[^tag] For a terminology tool in 2026 that is the strongest reason anyone
+maintains a termbase at all, and Verbarium's model fits it: concepts, NoGo
+alternatives, per-language approval (D1), deprecation with a successor (D7),
+and self-hosting, so nothing leaves the organisation.
+
+**Recommendation:**
+
+- **Deterministic lookup, not vector search.** Find the termbase's
+  designations in the input text; return those entries. A termbase is
+  structured data — retrieving it probabilistically throws that away.
+- **Compact output.** Markdown, JSON, or short prose ("Translate *Welle* as
+  *shaft* when it is the coupling between engine and rotor"), not TBX, whose
+  markup costs tokens and distracts the model.
+- **Approved content only**, plus explicitly forbidden designations with
+  their replacement, and deprecated concepts pointing to their successor.
+  Consistent with D10.
+- **Staged**, keeping the AI-ready-not-FULL-AI principle:
+  - v1.0: Pull Mode sends matching approved entries as context, so its
+    suggestions agree with what exists and duplicates surface.
+  - v1.1: an endpoint "relevant terminology for this text" and a terminology
+    check that marks forbidden designations — the check needs no AI at all.
+  - v2.0, with the REST API and API tokens: an MCP server (`lookup_term`,
+    `check_text`, `get_glossary`), so assistants, editors, and agents query
+    the termbase directly.
+
+**Prerequisites and risks:**
+
+- **Inflection.** D16 matches without stemming, so *Mahlgrads* does not find
+  *Mahlgrad*. Recognising terms in running text needs at least lemmatisation
+  or tolerant matching; D20's grammar fields help here.
+- **Context budget.** Only entries that occur in the text, never the whole
+  glossary.
+- **Authentication.** Machine clients need API tokens; there are only session
+  cookies today (D15).
+- D20 first: without usage status and usage notes per designation, the
+  output can say *what* to use but not *when*.
+
+[^tag]: Klaus Fleischmann, *Terminology Augmented Generation (TAG): The Ideal
+    Guardrail for Reliable GenAI*, Kaleidoscope —
+    https://kaleidoscope.at/en/blog/reliable-genai-output/, section
+    "Implications for terminology management".
+
+---
+
+## D22 — Login throttling
+
+**Status:** Proposed — implemented as recommended (2026-12-11)
+
+Nothing limited how fast passwords could be guessed. Argon2id makes each
+guess slow, but not slow enough to rely on alone.
+
+**Decision:** five failed sign-ins for one address within fifteen minutes
+lock that address until the oldest failure leaves the window; the response is
+429 with `Retry-After`. Both numbers are settings.
+
+- **Keyed by address, not IP.** Behind a reverse proxy all requests may share
+  one IP, and guesses spread over many IPs still target one account. The
+  price is that anyone can lock an address for one window on purpose — hence
+  a short window rather than a permanent lock.
+- **Unknown addresses lock the same way**, and a locked address refuses even
+  the right password, so the throttle reveals neither which accounts exist
+  nor when a guess was right.
+- **State lives in the process.** No table, no Redis. That fits the supported
+  deployment of one backend process; with several workers each counts on its
+  own and the effective limit multiplies. A database-backed counter is the
+  upgrade if multi-worker deployments arrive.
+
+**Consequences:** `app/core/throttle.py`, called from the login route. A
+restart forgets the counts, which is acceptable for a fifteen-minute window.

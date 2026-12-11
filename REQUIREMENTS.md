@@ -65,6 +65,9 @@ wizard creates the first Admin account.
 External identity providers (OIDC) are not part of v1.0 and can be added
 without schema changes to existing data. → D15
 
+Repeated failed sign-ins for one address are refused for a short window
+(default: five within fifteen minutes). → D22
+
 ### Approval Workflow
 
 ```
@@ -110,6 +113,11 @@ review cycle, and the concept shows the roll-up ("2 of 3 languages approved").
 ### Term Entry (per language, linked to concept)
 
 Each concept has one TermEntry per language.
+
+> **Under review — D20.** `synonyms` and `nogo_alternatives` are plain text
+> lists, so a designation cannot carry its own usage status, usage note,
+> grammar, or source. The proposal is one record per designation, settled
+> before v1.0 because import, TBX export, and TAG (D21) all build on it.
 
 | Field | Required | Type | Notes |
 |---|---|---|---|
@@ -197,6 +205,22 @@ User provides a URL, Confluence space, or OpenAPI spec → same extraction flow 
 
 All AI-generated entries enter the standard approval workflow. No AI output is approved automatically.
 
+### Terminology Augmented Generation (TAG) — proposed, → D21
+
+The modes above bring AI output into the termbase. TAG is the opposite
+direction: approved terminology goes into the prompts of a language model, so
+that generated and translated text uses the right terms and avoids forbidden
+ones.
+
+- **Deterministic lookup:** the designations found in a text, not a vector
+  search over the glossary.
+- **Compact output:** Markdown, JSON, or short prose instead of TBX.
+- **Approved only**, plus forbidden designations with their replacement and
+  deprecated concepts with their successor.
+- **Staged:** Pull Mode uses it internally in v1.0; a lookup endpoint and an
+  AI-free terminology check follow in v1.1; an MCP server for assistants and
+  agents in v2.0, with the REST API.
+
 ---
 
 ## Import / Export
@@ -280,7 +304,7 @@ reviewers do not duplicate each other's work. → D2, D12
 - NoGo alternatives, synonyms
 - Status workflow per language (Draft → Proposed → In Review → Approved / Rejected), with a rework loop and mandatory comment on rejection
 - Change history per term, review comments
-- AI Pull Mode (single term enrichment)
+- AI Pull Mode (single term enrichment), using matching approved entries as context (TAG, D21)
 - Search and filter
 - Entry management: term list with language columns, gap filter, duplicate hint, "my proposals"
 - Review queue scoped to the signed-in role, with assignment
@@ -297,6 +321,8 @@ reviewers do not duplicate each other's work. → D2, D12
 - Upload PDF, DOCX, MD, TXT
 - AI extracts term candidates → Review Queue
 - Batch review and approval, including bulk transitions in the term list
+- TAG lookup endpoint: relevant terminology for a given text (D21)
+- Terminology check: mark forbidden designations in a text, no AI required (D21)
 
 ### v1.2 — External Sources
 - Confluence API integration
@@ -309,7 +335,8 @@ reviewers do not duplicate each other's work. → D2, D12
 - Search with stemming and relevance ranking, backend-specific → D16
 - Domain-scoped role permissions
 - Glossary export: HTML + PDF
-- REST API for external tool integration
+- REST API for external tool integration, with API tokens
+- MCP server exposing the termbase to AI assistants and agents (D21)
 
 ### v3.0 — Ecosystem
 - Git integration (Docs-as-Code, terminology in repository)
@@ -331,7 +358,9 @@ Still open:
   whether access requires one matching domain or all of them
 - Confluence API authentication model
 - Offline/air-gapped support requirements
+- D20 (term autonomy) and D21 (TAG): decide before the import and export
+  work starts
 
 ---
 
-*Last updated: 2026-08-03*
+*Last updated: 2026-12-11*
