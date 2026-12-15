@@ -7,6 +7,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.text import build_search_text, normalise
+from app.db.base import utcnow
 from app.models.concept import Concept
 from app.models.enums import HistoryEntityType, TermStatus, UsageStatus
 from app.models.history import ReviewComment
@@ -150,6 +151,12 @@ def update_term(db: Session, entry: TermEntry, request: TermEntryUpdate, user: U
         entry.status = TermStatus.DRAFT
 
     after = history.snapshot(entry, TRACKED_FIELDS)
+    if after != before:
+        # A change only to the designations' grammar or notes leaves every
+        # column of the entry as it was, so nothing would UPDATE the row and
+        # its version would not move. Touching updated_at forces the UPDATE:
+        # the version guards the edit, and date filters see it. → D4, D13
+        entry.updated_at = utcnow()
     history.record_changes(
         db,
         entity_type=HistoryEntityType.TERM_ENTRY,

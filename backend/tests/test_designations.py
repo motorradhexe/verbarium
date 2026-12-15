@@ -216,6 +216,10 @@ class TestReapproval:
         assert response.json()["status"] == "draft"
 
 
+#: The same three designations, only the grammar of the first corrected.
+GRAMMAR_ONLY = [{**FULL[0], "gender": "feminine"}, *FULL[1:]]
+
+
 class TestVersioning:
     """A change to the designations alone is still a change to the entry. → D4"""
 
@@ -226,7 +230,7 @@ class TestVersioning:
         term_id = first_term(create(client, FULL).json())
         before = client.get(f"/api/terms/{term_id}").json()
 
-        response = patch_term(client, term_id, designations=[{**FULL[0], "gender": "feminine"}])
+        response = patch_term(client, term_id, designations=GRAMMAR_ONLY)
 
         after = response.json()
         assert after["version"] == before["version"] + 1
@@ -238,7 +242,7 @@ class TestVersioning:
         as_role(Role.EDITOR)
         term_id = first_term(create(client, FULL).json())
         stale = client.get(f"/api/terms/{term_id}").json()["version"]
-        patch_term(client, term_id, designations=[{**FULL[0], "gender": "feminine"}])
+        patch_term(client, term_id, designations=GRAMMAR_ONLY)
 
         response = client.patch(
             f"/api/terms/{term_id}", json={"version": stale, "definition": "Überschreibt."}
