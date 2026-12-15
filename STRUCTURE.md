@@ -312,7 +312,7 @@ misconfigured server fails at start-up rather than running.
 
 | Job | What it checks |
 |---|---|
-| `backend` | ruff, migrations up/down/up, and pytest, once against SQLite and once against PostgreSQL (Python 3.13), plus SQLite on Python 3.14. Installs with `uv sync --frozen`, so a stale `uv.lock` fails the job |
+| `backend` | ruff, migrations up/down/up, and pytest, once against SQLite and once against PostgreSQL (Python 3.13), plus SQLite on Python 3.14. Installs with `uv sync --locked`, so a stale `uv.lock` fails the job |
 | `runtime-dependencies` | The app imports after `uv sync --no-dev` — the image's install — without the dev extras |
 | `frontend` | `npm ci`, ESLint, tests, type check, production build, `npm audit` |
 | `stack` | `docker compose up` in both database configurations, asserting the health payload, that the schema exists, the frontend shell, and the dev server proxy |

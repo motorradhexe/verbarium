@@ -56,9 +56,9 @@ jobs:
 
       - name: Install
         working-directory: backend
-        # --frozen fails if uv.lock no longer matches pyproject.toml, so a
+        # --locked fails if uv.lock no longer matches pyproject.toml, so a
         # dependency change cannot land without its lockfile update.
-        run: uv sync --frozen --extra dev
+        run: uv sync --locked --extra dev
 
       - name: Lint
         working-directory: backend
@@ -97,7 +97,7 @@ jobs:
         working-directory: backend
         env:
           UV_PROJECT_ENVIRONMENT: /tmp/runtime-check
-        run: uv sync --frozen --no-dev --no-editable
+        run: uv sync --locked --no-dev --no-editable
 
       - name: The app imports with only its declared dependencies
         # From /tmp, so this exercises the installed package rather than the

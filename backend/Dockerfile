@@ -14,13 +14,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # Dependencies first, from the lockfile — this layer is only rebuilt when
-# pyproject.toml or uv.lock changes. --frozen fails the build if the lockfile
+# pyproject.toml or uv.lock changes. --locked fails the build if the lockfile
 # is out of date instead of silently resolving something else.
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project
+RUN uv sync --locked --no-dev --no-install-project
 
 COPY app ./app
-RUN uv sync --frozen --no-dev --no-editable
+RUN uv sync --locked --no-dev --no-editable
 
 # Tests and the rest of the project; in development the source is bind-mounted
 # over /app by Docker Compose and uvicorn reloads on change.
