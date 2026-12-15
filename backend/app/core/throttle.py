@@ -13,12 +13,21 @@ one window by failing on purpose; the window is short for that reason.
 State lives in this process. That covers the supported deployment, one
 backend process; with several workers each counts on its own, so the
 effective limit multiplies by their number.
+
+Memory stays bounded: expired addresses are swept away at most once a
+minute, and at most `max_tracked` addresses are kept. Past that, the address
+whose last failure is oldest is forgotten first. Someone attacking one
+address keeps it fresh with every guess, so pushing it out would take that
+many failures on other addresses after the last guess.
 """
 
 import threading
 import time
-from collections import deque
+from collections import OrderedDict, deque
 from collections.abc import Callable
+
+#: Seconds between sweeps of expired addresses.
+SWEEP_INTERVAL = 60.0
 
 
 class LoginThrottle:
@@ -27,11 +36,15 @@ class LoginThrottle:
         max_failures: int,
         window_seconds: float,
         clock: Callable[[], float] = time.monotonic,
+        max_tracked: int = 10_000,
     ) -> None:
         self.max_failures = max_failures
         self.window_seconds = window_seconds
+        self.max_tracked = max_tracked
         self._clock = clock
-        self._failures: dict[str, deque[float]] = {}
+        # Ordered by last failure, oldest first.
+        self._failures: OrderedDict[str, deque[float]] = OrderedDict()
+        self._next_sweep = clock() + SWEEP_INTERVAL
         self._lock = threading.Lock()
 
     def _prune(self, key: str, now: float) -> deque[float] | None:
@@ -58,8 +71,29 @@ class LoginThrottle:
     def record_failure(self, key: str) -> None:
         with self._lock:
             now = self._clock()
+            if now >= self._next_sweep:
+                self._sweep(now)
             self._prune(key, now)
             self._failures.setdefault(key, deque()).append(now)
+            self._failures.move_to_end(key)
+            while len(self._failures) > self.max_tracked:
+                self._failures.popitem(last=False)
+
+    def _sweep(self, now: float) -> None:
+        """Drop every address whose failures have all left the window."""
+        cutoff = now - self.window_seconds
+        # Ordered by last failure: stop at the first address still in use.
+        while self._failures:
+            key, failures = next(iter(self._failures.items()))
+            if failures[-1] > cutoff:
+                break
+            del self._failures[key]
+        self._next_sweep = now + SWEEP_INTERVAL
+
+    def tracked(self) -> int:
+        """How many addresses are being counted — for tests and monitoring."""
+        with self._lock:
+            return len(self._failures)
 
     def reset(self, key: str) -> None:
         """Forget the failures for `key` — after a successful sign-in."""

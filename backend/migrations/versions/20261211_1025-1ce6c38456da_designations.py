@@ -46,28 +46,38 @@ _designations = sa.table(
 )
 
 
-def upgrade() -> None:
-    op.create_table(
-        'designations',
-        sa.Column('id', sa.Uuid(), nullable=False),
-        sa.Column('term_entry_id', sa.Uuid(), nullable=False),
-        sa.Column('position', sa.Integer(), nullable=False),
-        sa.Column('text', sa.String(length=500), nullable=False),
-        sa.Column('usage_status', _enum('usage_status', 'preferred', 'admitted', 'deprecated', 'forbidden'), nullable=False),
-        sa.Column('usage_note', sa.Text(), nullable=True),
-        sa.Column('term_type', _enum('term_type', 'full_form', 'abbreviation', 'acronym', 'short_form'), nullable=True),
-        sa.Column('part_of_speech', _enum('part_of_speech', 'noun', 'verb', 'adjective', 'adverb', 'other'), nullable=True),
-        sa.Column('gender', _enum('grammatical_gender', 'masculine', 'feminine', 'neuter', 'common'), nullable=True),
-        sa.Column('number', _enum('grammatical_number', 'singular', 'plural'), nullable=True),
-        sa.Column('source', sa.Text(), nullable=True),
-        sa.ForeignKeyConstraint(['term_entry_id'], ['term_entries.id'], name=op.f('fk_designations_term_entry_id_term_entries'), ondelete='CASCADE'),
-        sa.PrimaryKeyConstraint('id', name=op.f('pk_designations')),
-    )
-    with op.batch_alter_table('designations', schema=None) as batch_op:
-        batch_op.create_index('ix_designations_term_entry_id', ['term_entry_id'], unique=False)
+#: designations.text is VARCHAR(500); the old JSON lists had no limit.
+MAX_TEXT = 500
 
+
+def _refuse_overlong(rows: list[dict]) -> None:
+    """Stop before any change if a legacy designation would not fit.
+
+    PostgreSQL would fail halfway through the insert, SQLite would store it
+    silently. Cutting terminology short is not an option either, so the
+    migration names the entries to fix and stops.
+    """
+    overlong = [row for row in rows if len(row['text']) > MAX_TEXT]
+    if overlong:
+        details = '\n'.join(
+            f"  term entry {row['term_entry_id']}: {len(row['text'])} characters"
+            f" ({row['usage_status']}): {row['text'][:60]}…"
+            for row in overlong
+        )
+        raise RuntimeError(
+            f"{len(overlong)} designation(s) are longer than {MAX_TEXT} characters and"
+            " cannot be migrated:\n"
+            f"{details}\n"
+            "Shorten them (or move the text into the entry's notes) on the current"
+            " version, then run the upgrade again. Nothing has been changed."
+        )
+
+
+def upgrade() -> None:
     # Existing data: the term becomes the preferred designation, synonyms
-    # admitted ones, NoGo alternatives forbidden ones — in that order.
+    # admitted ones, NoGo alternatives forbidden ones — in that order. Read
+    # and checked before the schema changes, so a refusal leaves the
+    # database exactly as it was.
     connection = op.get_bind()
     rows = []
     for entry_id, term, synonyms, nogo in connection.execute(sa.select(_term_entries_before)):
@@ -89,6 +99,27 @@ def upgrade() -> None:
                 'text': text,
                 'usage_status': status,
             })
+    _refuse_overlong(rows)
+
+    op.create_table(
+        'designations',
+        sa.Column('id', sa.Uuid(), nullable=False),
+        sa.Column('term_entry_id', sa.Uuid(), nullable=False),
+        sa.Column('position', sa.Integer(), nullable=False),
+        sa.Column('text', sa.String(length=500), nullable=False),
+        sa.Column('usage_status', _enum('usage_status', 'preferred', 'admitted', 'deprecated', 'forbidden'), nullable=False),
+        sa.Column('usage_note', sa.Text(), nullable=True),
+        sa.Column('term_type', _enum('term_type', 'full_form', 'abbreviation', 'acronym', 'short_form'), nullable=True),
+        sa.Column('part_of_speech', _enum('part_of_speech', 'noun', 'verb', 'adjective', 'adverb', 'other'), nullable=True),
+        sa.Column('gender', _enum('grammatical_gender', 'masculine', 'feminine', 'neuter', 'common'), nullable=True),
+        sa.Column('number', _enum('grammatical_number', 'singular', 'plural'), nullable=True),
+        sa.Column('source', sa.Text(), nullable=True),
+        sa.ForeignKeyConstraint(['term_entry_id'], ['term_entries.id'], name=op.f('fk_designations_term_entry_id_term_entries'), ondelete='CASCADE'),
+        sa.PrimaryKeyConstraint('id', name=op.f('pk_designations')),
+    )
+    with op.batch_alter_table('designations', schema=None) as batch_op:
+        batch_op.create_index('ix_designations_term_entry_id', ['term_entry_id'], unique=False)
+
     # Drop the columns before inserting: on SQLite, batch mode rebuilds
     # term_entries by dropping the old table, and with foreign keys on that
     # drop cascades into designations — rows inserted first would vanish.

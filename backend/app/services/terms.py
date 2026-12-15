@@ -126,7 +126,10 @@ def update_term(db: Session, entry: TermEntry, request: TermEntryUpdate, user: U
 
     before = history.snapshot(entry, TRACKED_FIELDS)
 
-    changes = request.model_dump(exclude_unset=True, exclude={"version", "designations"})
+    # Only what actually differs counts: the editor sends every field, and an
+    # unchanged definition must not undo an approval. → D19
+    sent = request.model_dump(exclude_unset=True, exclude={"version", "designations"})
+    changes = {field: value for field, value in sent.items() if getattr(entry, field) != value}
     changed = set(changes)
     for field, value in changes.items():
         setattr(entry, field, value)

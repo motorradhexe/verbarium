@@ -194,3 +194,54 @@ class TestReapproval:
         response = patch_term(client, term_id, designations=[FULL[0], FULL[2], FULL[1]])
 
         assert response.json()["status"] == TermStatus.APPROVED
+
+    def test_an_unchanged_definition_sent_along_does_not(
+        self, client: TestClient, as_role, languages
+    ):
+        """The editor always sends the definition; only a different one counts."""
+        term_id = approved_entry(client, as_role)
+        changed = [{**FULL[0], "gender": "feminine"}, *FULL[1:]]
+
+        response = patch_term(
+            client, term_id, designations=changed, definition="Feinheit des gemahlenen Kaffees."
+        )
+
+        assert response.json()["status"] == TermStatus.APPROVED
+
+    def test_a_different_definition_still_does(self, client: TestClient, as_role, languages):
+        term_id = approved_entry(client, as_role)
+
+        response = patch_term(client, term_id, definition="Wie fein der Kaffee gemahlen ist.")
+
+        assert response.json()["status"] == "draft"
+
+
+class TestVersioning:
+    """A change to the designations alone is still a change to the entry. → D4"""
+
+    def test_a_grammar_correction_raises_the_version(
+        self, client: TestClient, as_role, languages
+    ):
+        as_role(Role.EDITOR)
+        term_id = first_term(create(client, FULL).json())
+        before = client.get(f"/api/terms/{term_id}").json()
+
+        response = patch_term(client, term_id, designations=[{**FULL[0], "gender": "feminine"}])
+
+        after = response.json()
+        assert after["version"] == before["version"] + 1
+        assert after["updated_at"] > before["updated_at"]
+
+    def test_a_stale_save_after_a_grammar_correction_is_refused(
+        self, client: TestClient, as_role, languages
+    ):
+        as_role(Role.EDITOR)
+        term_id = first_term(create(client, FULL).json())
+        stale = client.get(f"/api/terms/{term_id}").json()["version"]
+        patch_term(client, term_id, designations=[{**FULL[0], "gender": "feminine"}])
+
+        response = client.patch(
+            f"/api/terms/{term_id}", json={"version": stale, "definition": "Überschreibt."}
+        )
+
+        assert response.status_code == 409

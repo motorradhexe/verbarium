@@ -679,6 +679,12 @@ lock that address until the oldest failure leaves the window; the response is
   deployment of one backend process; with several workers each counts on its
   own and the effective limit multiplies. A database-backed counter is the
   upgrade if multi-worker deployments arrive.
+- **Memory is bounded.** Unknown addresses are tracked too, so failures for
+  many different addresses would otherwise pile up. Expired addresses are
+  swept away at most once a minute, and at most 10,000 are kept; past that,
+  the one whose last failure is oldest goes first. An attacker keeps the
+  address they target fresh with every guess, so pushing it out would take
+  10,000 failures on other addresses after the last guess.
 
 **Consequences:** `app/core/throttle.py`, called from the login route. A
 restart forgets the counts, which is acceptable for a fifteen-minute window.

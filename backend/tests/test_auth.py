@@ -484,3 +484,49 @@ class TestLoginThrottleWindow:
         throttle.record_failure("a")
 
         assert throttle.retry_after("a") is None
+
+
+class TestLoginThrottleMemory:
+    """Failures for addresses nobody retries must not pile up."""
+
+    def _throttle(self, **kwargs):
+        from app.core.throttle import LoginThrottle
+
+        now = [1000.0]
+        throttle = LoginThrottle(
+            max_failures=3, window_seconds=60, clock=lambda: now[0], **kwargs
+        )
+        return throttle, now
+
+    def test_expired_addresses_are_swept_away(self):
+        throttle, now = self._throttle()
+        for index in range(100):
+            throttle.record_failure(f"user{index}@example.org")
+        now[0] += 120
+
+        throttle.record_failure("someone@example.org")
+
+        assert throttle.tracked() == 1
+
+    def test_the_number_of_tracked_addresses_is_capped(self):
+        throttle, now = self._throttle(max_tracked=10)
+        for index in range(25):
+            now[0] += 0.1
+            throttle.record_failure(f"user{index}@example.org")
+
+        assert throttle.tracked() == 10
+
+    def test_the_address_failed_on_longest_ago_goes_first(self):
+        throttle, now = self._throttle(max_tracked=3)
+        for _ in range(3):
+            throttle.record_failure("target@example.org")
+        for index in range(2):
+            now[0] += 1
+            throttle.record_failure(f"other{index}@example.org")
+        now[0] += 1
+        throttle.record_failure("target@example.org")  # still locked, kept fresh
+        now[0] += 1
+        throttle.record_failure("third@example.org")
+
+        assert throttle.retry_after("target@example.org") is not None
+        assert throttle.retry_after("other0@example.org") is None

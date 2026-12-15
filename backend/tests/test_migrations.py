@@ -34,7 +34,7 @@ EXPECTED_TABLES = {
 }
 
 
-def run_alembic(*args: str, database: Path) -> subprocess.CompletedProcess:
+def run_alembic(*args: str, database: Path, check: bool = True) -> subprocess.CompletedProcess:
     result = subprocess.run(
         [sys.executable, "-m", "alembic", *args],
         cwd=BACKEND_DIR,
@@ -46,7 +46,7 @@ def run_alembic(*args: str, database: Path) -> subprocess.CompletedProcess:
         capture_output=True,
         text=True,
     )
-    if result.returncode != 0:
+    if check and result.returncode != 0:
         pytest.fail(f"alembic {' '.join(args)} failed:\n{result.stdout}\n{result.stderr}")
     return result
 
@@ -95,7 +95,7 @@ class TestDesignationMigration:
 
     BEFORE = "a46f32d215e7"
 
-    def _seed(self, database: Path) -> str:
+    def _seed(self, database: Path, synonyms: str = '["Mahlfeinheit", "mahlgrad"]') -> str:
         engine = create_engine(f"sqlite+pysqlite:///{database}")
         user, concept, entry = (uuid.uuid4().hex for _ in range(3))
         stamp = "2026-01-01 00:00:00"
@@ -134,7 +134,7 @@ class TestDesignationMigration:
                     "t": stamp,
                     # A synonym repeating the term, differing only in case:
                     # the new model refuses duplicates within an entry.
-                    "syn": '["Mahlfeinheit", "mahlgrad"]',
+                    "syn": synonyms,
                     "nogo": '["Körnung"]',
                 },
             )
@@ -184,3 +184,27 @@ class TestDesignationMigration:
         engine.dispose()
 
         assert (term, synonyms, nogo) == ("Mahlgrad", '["Mahlfeinheit"]', '["K\\u00f6rnung"]')
+
+    def test_an_overlong_legacy_designation_stops_the_upgrade(self, tmp_path):
+        """The old lists had no length limit; designations.text has 500.
+
+        PostgreSQL would refuse the insert halfway, SQLite would take it
+        silently. The migration checks first and says what to fix, rather
+        than cutting terminology short.
+        """
+        database = tmp_path / "data.db"
+        run_alembic("upgrade", self.BEFORE, database=database)
+        entry = self._seed(database, synonyms='["' + "x" * 501 + '"]')
+
+        result = run_alembic("upgrade", "head", database=database, check=False)
+
+        assert result.returncode != 0
+        assert "longer than 500 characters" in result.stderr
+        assert str(uuid.UUID(entry)) in result.stderr
+        engine = create_engine(f"sqlite+pysqlite:///{database}")
+        with engine.connect() as connection:
+            revision = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
+            tables = inspect(connection).get_table_names()
+        engine.dispose()
+        assert revision == self.BEFORE
+        assert "designations" not in tables
