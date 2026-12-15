@@ -41,8 +41,13 @@ Restore:
 ```bash
 vb stop backend
 vb cp verbarium-2026-12-11.db backend:/app/data/verbarium.db
+vb run --rm --no-deps --user root backend chown verbarium:verbarium /app/data/verbarium.db
 vb start backend
 ```
+
+`docker cp` creates the file as `root`. The backend runs as the user
+`verbarium` and, without the `chown` step, could only read it: sign-ins and
+edits would fail.
 
 ## Recommendations
 

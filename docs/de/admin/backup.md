@@ -42,8 +42,13 @@ Wiederherstellen:
 ```bash
 vb stop backend
 vb cp verbarium-2026-12-11.db backend:/app/data/verbarium.db
+vb run --rm --no-deps --user root backend chown verbarium:verbarium /app/data/verbarium.db
 vb start backend
 ```
+
+`docker cp` legt die Datei als `root` an. Das Backend läuft aber als
+Benutzer `verbarium` und könnte sie ohne den `chown`-Schritt nur lesen:
+Anmeldungen und Änderungen schlügen fehl.
 
 ## Empfehlungen
 

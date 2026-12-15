@@ -287,6 +287,26 @@ jobs:
             exit 1
           fi
 
+      - name: SQLite backup and restore work as documented
+        # The commands from docs/en/admin/backup.md, in order. The final
+        # setup call writes to the restored file, so a restore the backend
+        # cannot write to fails here.
+        if: matrix.database == 'sqlite'
+        run: |
+          $COMPOSE exec -T backend python -c "import sqlite3; sqlite3.connect('/app/data/verbarium.db').backup(sqlite3.connect('/app/data/backup.db'))"
+          $COMPOSE cp backend:/app/data/backup.db verbarium-backup.db
+          $COMPOSE stop backend
+          $COMPOSE cp verbarium-backup.db backend:/app/data/verbarium.db
+          $COMPOSE run --rm --no-deps --user root backend chown verbarium:verbarium /app/data/verbarium.db
+          $COMPOSE start backend
+          for _ in $(seq 1 30); do
+            curl -fsS http://localhost:8080/health -o /dev/null && break
+            sleep 2
+          done
+          curl -fsS -X POST -H 'Content-Type: application/json' \
+            -d '{"workspace_name": "CI", "languages": [{"code": "de"}], "admin_email": "ci@example.org", "admin_display_name": "CI", "admin_password": "a long enough password"}' \
+            http://localhost:8080/api/setup
+
       - name: Container logs
         if: failure()
         run: $COMPOSE logs --no-color
