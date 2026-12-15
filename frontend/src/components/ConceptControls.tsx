@@ -92,22 +92,36 @@ export function RetireDialog({
 }) {
   const { t, locale } = useI18n()
   const [search, setSearch] = useState('')
-  const [results, setResults] = useState<ConceptListItem[]>([])
+  // Results remember the search they answer, so a slow answer to an earlier
+  // search is never offered for a later one.
+  const [found, setFound] = useState<{ query: string; items: ConceptListItem[] }>({
+    query: '',
+    items: [],
+  })
   const [successor, setSuccessor] = useState<ConceptListItem | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
 
+  const query = search.trim()
+
   useEffect(() => {
-    const text = search.trim()
-    if (text.length < 2) return
+    if (query.length < 2) return
+    let active = true
     const timer = setTimeout(() => {
       api
-        .listConcepts({ query: text, lifecycle: 'active', limit: 8 })
-        .then((page) => setResults(page.items.filter((item) => item.id !== concept.id)))
-        .catch(setError)
+        .listConcepts({ query, lifecycle: 'active', limit: 8 })
+        .then((page) => {
+          if (active) {
+            setFound({ query, items: page.items.filter((item) => item.id !== concept.id) })
+          }
+        })
+        .catch((failure) => active && setError(failure))
     }, 250)
-    return () => clearTimeout(timer)
-  }, [search, concept.id])
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [query, concept.id])
 
   async function retire(event: FormEvent) {
     event.preventDefault()
@@ -122,7 +136,7 @@ export function RetireDialog({
     }
   }
 
-  const shown = search.trim().length < 2 ? [] : results
+  const shown = query.length >= 2 && found.query === query ? found.items : []
 
   return (
     <form className="panel stack" onSubmit={retire} aria-label={t.concept.deprecate}>

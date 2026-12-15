@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 
 import { api } from '../api/client'
@@ -15,17 +15,26 @@ const SCOPES: QueueScope[] = ['open', 'mine', 'all']
 export function ReviewQueue() {
   const { t } = useI18n()
   const [scope, setScope] = useState<QueueScope>('open')
-  const [entries, setEntries] = useState<TermEntry[] | null>(null)
+  // The rows remember which scope they were loaded for: after a switch, the
+  // old rows are not shown while the new ones load.
+  const [loaded, setLoaded] = useState<{ scope: QueueScope; entries: TermEntry[] } | null>(null)
   const [error, setError] = useState<unknown>(null)
+  // Only the latest request may fill the table; an earlier, slower one —
+  // another scope, or a reload after claiming — is dropped.
+  const latest = useRef(0)
 
   const load = useCallback(async () => {
+    const request = ++latest.current
     setError(null)
     try {
-      setEntries(await api.reviewQueue(scope))
+      const result = await api.reviewQueue(scope)
+      if (request === latest.current) setLoaded({ scope, entries: result })
     } catch (failure) {
-      setError(failure)
+      if (request === latest.current) setError(failure)
     }
   }, [scope])
+
+  const entries = loaded?.scope === scope ? loaded.entries : null
 
   useEffect(() => {
     void load()

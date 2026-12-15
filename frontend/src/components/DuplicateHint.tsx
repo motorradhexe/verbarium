@@ -19,21 +19,32 @@ interface Props {
  *  the moment of typing is the cheapest one to catch them. → D12 */
 export function DuplicateHint({ text, language, excludeTermId }: Props) {
   const { t } = useI18n()
-  const [matches, setMatches] = useState<SimilarDesignation[]>([])
   const trimmed = text.trim()
+  // Matches remember what they were found for, so an answer to an earlier
+  // text is never shown next to a later one.
+  const key = `${trimmed}\u0000${language ?? ''}\u0000${excludeTermId ?? ''}`
+  const [found, setFound] = useState<{ key: string; matches: SimilarDesignation[] }>({
+    key: '',
+    matches: [],
+  })
 
   useEffect(() => {
     if (trimmed.length < 3) return
+    let active = true
     // Wait for a pause in typing; one request per keystroke helps nobody.
     const timer = setTimeout(() => {
       api
         .similarTerms(trimmed, language || undefined, excludeTermId)
-        .then(setMatches)
-        .catch(() => setMatches([]))
+        .then((matches) => active && setFound({ key, matches }))
+        .catch(() => active && setFound({ key, matches: [] }))
     }, 400)
-    return () => clearTimeout(timer)
-  }, [trimmed, language, excludeTermId])
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [key, trimmed, language, excludeTermId])
 
+  const matches = found.key === key ? found.matches : []
   if (trimmed.length < 3 || matches.length === 0) return null
 
   return (
