@@ -227,9 +227,10 @@ def _day_bounds(filters: ConceptFilters) -> tuple[datetime | None, datetime | No
         if filters.date_from
         else None
     )
+    # The last representable day has no day after it: no upper bound then.
     end = (
         datetime.combine(filters.date_to + timedelta(days=1), time.min, tzinfo=UTC)
-        if filters.date_to
+        if filters.date_to and filters.date_to < date.max
         else None
     )
     return start, end

@@ -530,3 +530,38 @@ class TestLoginThrottleMemory:
 
         assert throttle.retry_after("target@example.org") is not None
         assert throttle.retry_after("other0@example.org") is None
+
+
+class TestLoginThrottleConcurrency:
+    """Check and count happen in one step. → D22"""
+
+    def test_parallel_attempts_cannot_exceed_the_limit(self):
+        import threading
+
+        from app.core.throttle import LoginThrottle
+
+        throttle = LoginThrottle(max_failures=5, window_seconds=60)
+        allowed = []
+        start = threading.Barrier(50)
+
+        def attempt():
+            start.wait()
+            if throttle.begin_attempt("target@example.org") is None:
+                allowed.append(1)
+
+        threads = [threading.Thread(target=attempt) for _ in range(50)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert len(allowed) == 5
+
+    def test_a_successful_sign_in_clears_the_reserved_attempt(self):
+        from app.core.throttle import LoginThrottle
+
+        throttle = LoginThrottle(max_failures=2, window_seconds=60)
+        throttle.begin_attempt("a@example.org")
+        throttle.reset("a@example.org")
+
+        assert throttle.tracked() == 0

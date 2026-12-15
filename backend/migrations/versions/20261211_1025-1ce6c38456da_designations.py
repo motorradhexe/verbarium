@@ -50,13 +50,25 @@ _designations = sa.table(
 MAX_TEXT = 500
 
 
-def _refuse_overlong(rows: list[dict]) -> None:
-    """Stop before any change if a legacy designation would not fit.
+def _refuse_unmigratable(rows: list[dict], blank_terms: list) -> None:
+    """Stop before any change if legacy data cannot become valid designations.
 
+    Two cases. A designation longer than designations.text allows:
     PostgreSQL would fail halfway through the insert, SQLite would store it
-    silently. Cutting terminology short is not an option either, so the
-    migration names the entries to fix and stops.
+    silently, and cutting terminology short is not an option. And a preferred
+    term that is only whitespace, which the old schema accepted: the entry
+    would end up without a preferred designation, which the new model
+    requires. Either way the migration names the entries to fix and stops.
     """
+    if blank_terms:
+        ids = '\n'.join(f'  term entry {entry_id}' for entry_id in blank_terms)
+        raise RuntimeError(
+            f"{len(blank_terms)} term entr{'y has' if len(blank_terms) == 1 else 'ies have'}"
+            " a blank preferred term and cannot be migrated:\n"
+            f"{ids}\n"
+            "Give them a term (or delete them) on the current version, then run the"
+            " upgrade again. Nothing has been changed."
+        )
     overlong = [row for row in rows if len(row['text']) > MAX_TEXT]
     if overlong:
         details = '\n'.join(
@@ -80,7 +92,10 @@ def upgrade() -> None:
     # database exactly as it was.
     connection = op.get_bind()
     rows = []
+    blank_terms = []
     for entry_id, term, synonyms, nogo in connection.execute(sa.select(_term_entries_before)):
+        if not (term or '').strip():
+            blank_terms.append(entry_id)
         texts = [(term, 'preferred')]
         texts += [(text, 'admitted') for text in synonyms or []]
         texts += [(text, 'forbidden') for text in nogo or []]
@@ -99,7 +114,7 @@ def upgrade() -> None:
                 'text': text,
                 'usage_status': status,
             })
-    _refuse_overlong(rows)
+    _refuse_unmigratable(rows, blank_terms)
 
     op.create_table(
         'designations',

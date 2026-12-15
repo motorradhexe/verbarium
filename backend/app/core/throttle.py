@@ -68,16 +68,35 @@ class LoginThrottle:
             # The attempt that frees a slot is when the oldest failure expires.
             return max(1, int(failures[0] + self.window_seconds - now) + 1)
 
-    def record_failure(self, key: str) -> None:
+    def begin_attempt(self, key: str) -> int | None:
+        """Check and count an attempt in one step.
+
+        Returns the seconds to wait if `key` is locked. Otherwise the attempt
+        is counted as a failure right away, before the password is checked,
+        so parallel guesses cannot all slip through between a check and a
+        later count. A successful sign-in then calls `reset`.
+        """
         with self._lock:
             now = self._clock()
-            if now >= self._next_sweep:
-                self._sweep(now)
-            self._prune(key, now)
-            self._failures.setdefault(key, deque()).append(now)
-            self._failures.move_to_end(key)
-            while len(self._failures) > self.max_tracked:
-                self._failures.popitem(last=False)
+            failures = self._prune(key, now)
+            if failures is not None and len(failures) >= self.max_failures:
+                return max(1, int(failures[0] + self.window_seconds - now) + 1)
+            self._record(key, now)
+            return None
+
+    def record_failure(self, key: str) -> None:
+        with self._lock:
+            self._record(key, self._clock())
+
+    def _record(self, key: str, now: float) -> None:
+        """Count a failure for `key`; the caller holds the lock."""
+        if now >= self._next_sweep:
+            self._sweep(now)
+        self._prune(key, now)
+        self._failures.setdefault(key, deque()).append(now)
+        self._failures.move_to_end(key)
+        while len(self._failures) > self.max_tracked:
+            self._failures.popitem(last=False)
 
     def _sweep(self, now: float) -> None:
         """Drop every address whose failures have all left the window."""

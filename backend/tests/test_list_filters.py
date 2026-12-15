@@ -90,6 +90,10 @@ class TestDateRange:
     def test_an_invalid_date_is_refused(self, client: TestClient, dated):
         assert client.get("/api/concepts", params={"date_from": "June"}).status_code == 422
 
+    def test_the_last_possible_day_means_no_upper_bound(self, client: TestClient, dated):
+        """9999-12-31 has no day after it; it must not overflow into a 500."""
+        assert "Ristretto" in names(client, date_from="2026-06-30", date_to="9999-12-31")
+
 
 class TestMyProposals:
     """→ D12"""

@@ -95,7 +95,12 @@ class TestDesignationMigration:
 
     BEFORE = "a46f32d215e7"
 
-    def _seed(self, database: Path, synonyms: str = '["Mahlfeinheit", "mahlgrad"]') -> str:
+    def _seed(
+        self,
+        database: Path,
+        synonyms: str = '["Mahlfeinheit", "mahlgrad"]',
+        term: str = "Mahlgrad",
+    ) -> str:
         engine = create_engine(f"sqlite+pysqlite:///{database}")
         user, concept, entry = (uuid.uuid4().hex for _ in range(3))
         stamp = "2026-01-01 00:00:00"
@@ -124,7 +129,7 @@ class TestDesignationMigration:
                 text(
                     "INSERT INTO term_entries (id, concept_id, language_code, term, synonyms,"
                     " nogo_alternatives, status, origin, created_by_id, created_at,"
-                    " updated_at, version) VALUES (:id, :c, 'de', 'Mahlgrad', :syn, :nogo,"
+                    " updated_at, version) VALUES (:id, :c, 'de', :term, :syn, :nogo,"
                     " 'draft', 'manual', :u, :t, :t, 1)"
                 ),
                 {
@@ -134,6 +139,7 @@ class TestDesignationMigration:
                     "t": stamp,
                     # A synonym repeating the term, differing only in case:
                     # the new model refuses duplicates within an entry.
+                    "term": term,
                     "syn": synonyms,
                     "nogo": '["Körnung"]',
                 },
@@ -208,3 +214,16 @@ class TestDesignationMigration:
         engine.dispose()
         assert revision == self.BEFORE
         assert "designations" not in tables
+
+    def test_a_blank_legacy_term_stops_the_upgrade(self, tmp_path):
+        """The old schema took a whitespace-only term; the new model needs a
+        preferred designation in every entry."""
+        database = tmp_path / "data.db"
+        run_alembic("upgrade", self.BEFORE, database=database)
+        entry = self._seed(database, term="   ")
+
+        result = run_alembic("upgrade", "head", database=database, check=False)
+
+        assert result.returncode != 0
+        assert "blank preferred term" in result.stderr
+        assert str(uuid.UUID(entry)) in result.stderr

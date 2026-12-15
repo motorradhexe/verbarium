@@ -35,8 +35,9 @@ def login(request: LoginRequest, response: Response, db: DbSession) -> User:
 
     # Checked before the password, and for unknown addresses too, so the
     # answer reveals neither whether the account exists nor whether a guess
-    # made while locked was right. → D22
-    retry_after = throttle.retry_after(key)
+    # made while locked was right. The attempt is counted in the same step,
+    # so parallel guesses cannot all pass the check first. → D22
+    retry_after = throttle.begin_attempt(key)
     if retry_after is not None:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -47,9 +48,8 @@ def login(request: LoginRequest, response: Response, db: DbSession) -> User:
     user = auth_service.authenticate(db, request.email, request.password)
 
     if user is None:
-        throttle.record_failure(key)
-        # Deliberately the same answer for an unknown address, a wrong
-        # password, and a deactivated account.
+        # Already counted by begin_attempt. Deliberately the same answer for
+        # an unknown address, a wrong password, and a deactivated account.
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
