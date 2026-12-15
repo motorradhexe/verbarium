@@ -96,7 +96,7 @@ Dependencies are pinned in `backend/uv.lock`. After changing them in
 `pyproject.toml`, run `uv lock` and commit both files; CI refuses a lockfile
 that no longer matches.
 
-**Frontend** (Node 22.12+):
+**Frontend** (Node 22.22+ or 24+):
 
 ```bash
 cd frontend

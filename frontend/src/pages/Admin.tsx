@@ -32,7 +32,7 @@ export function Admin() {
 
 function Accounts() {
   const { t } = useI18n()
-  const { user: me } = useSession()
+  const { user: me, refresh } = useSession()
   const [users, setUsers] = useState<UserProfile[] | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [resetting, setResetting] = useState<string | null>(null)
@@ -55,6 +55,12 @@ function Accounts() {
     setNotice(null)
     try {
       await api.updateUser(id, fields)
+      if (id === me?.id) {
+        // Your own role or access changed: the session decides what you may
+        // see now, and the account list may no longer be yours to load.
+        await refresh()
+        return
+      }
       await load()
     } catch (failure) {
       setError(failure)
@@ -124,6 +130,9 @@ function Accounts() {
                         onDone={(message) => {
                           setResetting(null)
                           setNotice(message)
+                          // A reset ends all of the person's sessions —
+                          // yours too, if it was your own account.
+                          if (account.id === me?.id) void refresh()
                         }}
                         onCancel={() => setResetting(null)}
                       />
