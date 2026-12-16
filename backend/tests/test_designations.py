@@ -75,16 +75,12 @@ class TestStorage:
 
 
 class TestValidation:
-    def test_one_preferred_designation_is_required(
-        self, client: TestClient, as_role, languages
-    ):
+    def test_one_preferred_designation_is_required(self, client: TestClient, as_role, languages):
         as_role(Role.EDITOR)
 
         assert create(client, [{"text": "Mahlgrad", "usage_status": "admitted"}]).status_code == 422
 
-    def test_two_preferred_designations_are_refused(
-        self, client: TestClient, as_role, languages
-    ):
+    def test_two_preferred_designations_are_refused(self, client: TestClient, as_role, languages):
         as_role(Role.EDITOR)
         two = [
             {"text": "Mahlgrad", "usage_status": "preferred"},
@@ -152,7 +148,7 @@ class TestUpdate:
         assert change["field"] == "designations"
         assert change["old_value"] == "Mahlgrad (preferred)"
         assert change["new_value"] == (
-            "Mahlgrad (preferred, noun, masculine, singular, source: DIN 10766); "
+            'Mahlgrad (preferred, noun, masculine, singular, source: "DIN 10766"); '
             "Mahlfeinheit (admitted)"
         )
 
@@ -223,9 +219,7 @@ GRAMMAR_ONLY = [{**FULL[0], "gender": "feminine"}, *FULL[1:]]
 class TestVersioning:
     """A change to the designations alone is still a change to the entry. → D4"""
 
-    def test_a_grammar_correction_raises_the_version(
-        self, client: TestClient, as_role, languages
-    ):
+    def test_a_grammar_correction_raises_the_version(self, client: TestClient, as_role, languages):
         as_role(Role.EDITOR)
         term_id = first_term(create(client, FULL).json())
         before = client.get(f"/api/terms/{term_id}").json()
@@ -249,3 +243,30 @@ class TestVersioning:
         )
 
         assert response.status_code == 409
+
+    def test_text_moved_between_note_and_source_is_a_change(
+        self, client: TestClient, as_role, languages
+    ):
+        as_role(Role.EDITOR)
+        first = [{**FULL[0], "usage_note": "DIN, source: handbook", "source": None}, *FULL[1:]]
+        moved = [{**FULL[0], "usage_note": "DIN", "source": "handbook"}, *FULL[1:]]
+        term_id = first_term(create(client, first).json())
+        version = client.get(f"/api/terms/{term_id}").json()["version"]
+
+        response = patch_term(client, term_id, designations=moved)
+
+        assert response.json()["version"] == version + 1
+        history = client.get(f"/api/terms/{term_id}/history").json()
+        assert any(item["field"] == "designations" for item in history)
+
+    def test_an_identical_list_changes_nothing(self, client: TestClient, as_role, languages):
+        """Two identical saves must not both replace the rows. → D4"""
+        as_role(Role.EDITOR)
+        term_id = first_term(create(client, FULL).json())
+        before = client.get(f"/api/terms/{term_id}").json()
+
+        response = patch_term(client, term_id, designations=FULL)
+
+        after = response.json()
+        assert after["version"] == before["version"]
+        assert [d["id"] for d in after["designations"]] == [d["id"] for d in before["designations"]]

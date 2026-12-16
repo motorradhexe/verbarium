@@ -59,8 +59,26 @@ def _build_designations(items: list[DesignationIn]) -> list[Designation]:
     """
     ordered = sorted(items, key=lambda item: item.usage_status is not UsageStatus.PREFERRED)
     return [
-        Designation(position=position, **item.model_dump())
-        for position, item in enumerate(ordered)
+        Designation(position=position, **item.model_dump()) for position, item in enumerate(ordered)
+    ]
+
+
+def _designation_data(items: list[Designation]) -> list[tuple]:
+    """Everything stored about the designations, field by field — for
+    deciding whether a sent list differs from the stored one. → D20"""
+    return [
+        (
+            item.position,
+            item.text,
+            item.usage_status,
+            item.usage_note,
+            item.term_type,
+            item.part_of_speech,
+            item.gender,
+            item.number,
+            item.source,
+        )
+        for item in items
     ]
 
 
@@ -135,28 +153,33 @@ def update_term(db: Session, entry: TermEntry, request: TermEntryUpdate, user: U
     for field, value in changes.items():
         setattr(entry, field, value)
 
+    replaced = False
     if request.designations is not None:
-        # Replaced as a whole; the entry's version guards the list. Only a
-        # change in wording or usage status counts towards re-approval —
-        # correcting a note or the grammar does not. → D19, D20
-        old_core = workflow.designation_core(entry.designations)
-        entry.designations = _build_designations(request.designations)
-        if workflow.designation_core(entry.designations) != old_core:
-            changed.add("designations")
+        # Replaced as a whole, and only if anything differs field by field:
+        # an identical list is left alone, so it neither churns rows nor
+        # passes for a change. Only a change in wording or usage status
+        # counts towards re-approval — correcting a note or the grammar does
+        # not. → D19, D20
+        sent = _build_designations(request.designations)
+        if _designation_data(sent) != _designation_data(entry.designations):
+            old_core = workflow.designation_core(entry.designations)
+            entry.designations = sent
+            replaced = True
+            if workflow.designation_core(entry.designations) != old_core:
+                changed.add("designations")
 
-    if changes or request.designations is not None:
+    if changes or replaced:
         _refresh_derived(entry)
-
-    if workflow.needs_reapproval(entry, changed):
-        entry.status = TermStatus.DRAFT
-
-    after = history.snapshot(entry, TRACKED_FIELDS)
-    if after != before:
         # A change only to the designations' grammar or notes leaves every
         # column of the entry as it was, so nothing would UPDATE the row and
         # its version would not move. Touching updated_at forces the UPDATE:
         # the version guards the edit, and date filters see it. → D4, D13
         entry.updated_at = utcnow()
+
+    if workflow.needs_reapproval(entry, changed):
+        entry.status = TermStatus.DRAFT
+
+    after = history.snapshot(entry, TRACKED_FIELDS)
     history.record_changes(
         db,
         entity_type=HistoryEntityType.TERM_ENTRY,

@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
 
 from sqlalchemy import and_, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.text import normalise
@@ -346,15 +347,29 @@ def rename_domain(db: Session, domain: Domain, name: str) -> Domain:
     return domain
 
 
-def delete_domain(db: Session, domain: Domain) -> None:
-    """Refuses while concepts use the domain: deleting it would silently
-    remove their classification."""
-    in_use = db.scalar(
+def _concepts_filed_under(db: Session, domain_id) -> int:
+    return db.scalar(
         select(func.count())
         .select_from(concept_domains)
-        .where(concept_domains.c.domain_id == domain.id)
+        .where(concept_domains.c.domain_id == domain_id)
     )
+
+
+def delete_domain(db: Session, domain: Domain) -> None:
+    """Refuses while concepts use the domain: deleting it would silently
+    remove their classification.
+
+    The count gives a helpful message; the foreign key's RESTRICT is what
+    makes the refusal hold when a concept is filed under the domain between
+    the count and the delete.
+    """
+    in_use = _concepts_filed_under(db, domain.id)
     if in_use:
         raise DomainInUse(in_use)
-    db.delete(domain)
-    db.commit()
+    domain_id = domain.id
+    try:
+        db.delete(domain)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise DomainInUse(max(1, _concepts_filed_under(db, domain_id))) from None

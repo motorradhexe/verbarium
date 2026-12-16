@@ -61,3 +61,27 @@ def test_an_unknown_domain_is_404(client, as_role) -> None:
     as_role(Role.EDITOR)
     missing = "00000000-0000-0000-0000-000000000000"
     assert client.delete(f"/api/domains/{missing}").status_code == 404
+
+
+def test_a_concept_filed_after_the_check_still_blocks_the_delete(
+    client, languages, as_role, monkeypatch
+) -> None:
+    """The count can be out of date by the time the delete runs; the foreign
+    key must then refuse rather than cascade into concept_domains."""
+    from app.services import concepts as concept_service
+
+    as_role(Role.EDITOR)
+    domain = create(client, "Preparation")
+    concept = client.post(
+        "/api/concepts",
+        json={"domain_ids": [domain["id"]], "terms": [entry_json("de", "Mahlgrad")]},
+    ).json()
+    counts = iter([0, 1])  # stale at first, then what the database holds
+    monkeypatch.setattr(concept_service, "_concepts_filed_under", lambda db, _id: next(counts))
+
+    response = client.delete(f"/api/domains/{domain['id']}")
+
+    assert response.status_code == 409
+    assert [
+        item["name"] for item in client.get(f"/api/concepts/{concept['id']}").json()["domains"]
+    ] == ["Preparation"]

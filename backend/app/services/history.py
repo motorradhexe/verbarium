@@ -4,6 +4,7 @@ Written automatically on every write. Answers *what* changed; the reasoning
 lives in review comments. → D6
 """
 
+import json
 import uuid
 from typing import Any
 
@@ -62,10 +63,12 @@ def _render_designation(item: Any) -> str:
         )
         if value is not None
     ]
+    # Free text is quoted, so text moved between note and source can never
+    # render the same — the snapshot must see every change. → D20
     if item.usage_note:
-        details.append(f"note: {item.usage_note}")
+        details.append(f"note: {json.dumps(item.usage_note, ensure_ascii=False)}")
     if item.source:
-        details.append(f"source: {item.source}")
+        details.append(f"source: {json.dumps(item.source, ensure_ascii=False)}")
     return f"{item.text} ({', '.join(details)})"
 
 
