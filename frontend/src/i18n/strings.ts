@@ -21,6 +21,7 @@ export const de = {
     language: 'Sprache',
     languages: 'Sprachen',
     of: 'von',
+    discardUnsaved: 'Es gibt ungespeicherte Änderungen. Trotzdem verlassen und verwerfen?',
   },
 
   status: {
@@ -49,6 +50,7 @@ export const de = {
   nav: {
     terms: 'Termliste',
     queue: 'Prüfung',
+    check: 'Text prüfen',
     mine: 'Meine Vorschläge',
     signOut: 'Abmelden',
     admin: 'Verwaltung',
@@ -62,6 +64,7 @@ export const de = {
     password: 'Passwort',
     submit: 'Anmelden',
     failed: 'E-Mail-Adresse oder Passwort stimmt nicht.',
+    expired: 'Deine Sitzung ist abgelaufen. Was du eingegeben hast, bleibt erhalten: Melde dich an und speichere dann noch einmal.',
     throttled:
       'Zu viele Fehlversuche für diese Adresse. Warte ein paar Minuten und versuche es dann erneut.',
   },
@@ -113,6 +116,9 @@ export const de = {
     updated: 'Geändert',
     previous: 'Zurück',
     next: 'Weiter',
+    export: 'Freigegebene Einträge dieser Auswahl als CSV:',
+    exportConcepts: 'eine Zeile je Concept',
+    exportDesignations: 'eine Zeile je Benennung, mit allen Angaben',
   },
 
   concept: {
@@ -285,14 +291,101 @@ export const de = {
     history: 'Änderungsverlauf',
     noHistory: 'Noch keine Änderungen aufgezeichnet.',
     created: 'angelegt',
+    assigned: 'Zuständigkeit übernommen oder vergeben',
+    released: 'Zuständigkeit abgegeben',
+    outcome: {
+      submitted: 'Eingereicht',
+      changes_requested: 'Überarbeitung erbeten',
+      approved: 'Freigegeben',
+      rejected: 'Abgelehnt',
+    },
     changedFrom: 'von',
     changedTo: 'auf',
+  },
+
+  check: {
+    title: 'Text prüfen',
+    intro:
+      'Findet verbotene und veraltete Benennungen in einem Text und nennt die richtige. Verglichen wird nur mit freigegebenen Einträgen; der Text wird nicht gespeichert.',
+    text: 'Text',
+    submit: 'Prüfen',
+    findings: 'Fundstellen',
+    nothing: 'Nichts zu beanstanden',
+    nothingHint:
+      'Keine freigegebene Regel wurde verletzt. Zusammensetzungen und Formen mit Umlaut im Plural erkennt die Prüfung nicht.',
+    found: 'Fundstelle',
+    reason: 'Grund',
+    replacement: 'Stattdessen',
+    hint: 'Hinweis',
+    noReplacement: 'kein Ersatz hinterlegt',
+    allowedElsewhere: 'In einem anderen Concept ist diese Benennung richtig. Prüfe, was hier gemeint ist.',
+    reasons: { forbidden: 'Verboten', deprecated: 'Veraltet', retired: 'Außer Dienst' },
+  },
+
+  importCsv: {
+    link: 'Importieren',
+    title: 'CSV importieren',
+    intro:
+      'Legt neue Concepts aus einer Tabelle an. Vorhandene Einträge ändert der Import nie. Gespeichert wird erst, wenn du unten auf Importieren klickst.',
+    file: 'CSV-Datei',
+    columns: 'Spalten zuordnen',
+    columnsHint:
+      'Vorgeschlagen anhand der Überschriften. Mehrere Benennungen oder Domänen in einer Zelle werden mit | oder ; getrennt.',
+    column: 'Spalte',
+    samples: 'Beispiele',
+    target: 'Wird zu',
+    ignore: 'Nicht importieren',
+    general: 'Allgemein',
+    conceptKey: 'Concept-Nummer (fasst Zeilen zusammen)',
+    rowLanguage: 'Sprache laut Zeile',
+    designationSource: 'Quelle der Benennung',
+    defaultLanguage: 'Sprache, wenn die Zeile keine nennt',
+    targetStatus: 'Einträge anlegen als',
+    statuses: {
+      draft: 'Entwurf',
+      proposed: 'Vorgeschlagen – zur Prüfung',
+      approved: 'Freigegeben – bereits abgestimmt',
+    },
+    skipDuplicates: 'Concepts auslassen, deren Term es in der Sprache schon gibt',
+    skipInvalid: 'Fehlerhafte Concepts auslassen und den Rest importieren',
+    outcome: 'Ergebnis der Vorprüfung',
+    adds: 'Neue Concepts: {concepts}, Einträge: {entries}',
+    newDomains: 'Neue Domänen:',
+    heldBack:
+      'Ohne Definition und deshalb nur vorgeschlagen statt freigegeben: {count}',
+    duplicates: 'Ausgelassen, weil schon vorhanden',
+    twiceInFile: 'mehrfach in der Datei',
+    errors: 'Fehler',
+    row: 'Zeile',
+    run: 'Importieren ({concepts})',
+    running: 'Wird importiert … Große Dateien brauchen einen Moment.',
+    done: 'Importiert. Neue Concepts: {concepts}, Einträge: {entries}.',
+    problems: {
+      unreadable: 'Die Datei lässt sich nicht als CSV lesen.',
+      empty: 'Die Datei enthält keine Daten unter der Überschriftenzeile.',
+      no_term_column: 'Ordne mindestens einer Spalte „Term“ zu.',
+      no_language:
+        'Für einige Spalten ist unklar, welche Sprache sie enthalten. Wähle unten eine Sprache oder ordne eine Sprachspalte zu.',
+      target_twice: 'Zwei Spalten sind demselben Feld zugeordnet.',
+    },
+    errorCodes: {
+      unknown_language: 'Keine Inhaltssprache dieses Arbeitsbereichs:',
+      missing_language: 'Die Sprache fehlt.',
+      missing_term: 'Der Term fehlt; gefunden wurde nur',
+      missing_preferred: 'Keine Benennung ist bevorzugt:',
+      several_preferred: 'Mehr als eine Benennung ist bevorzugt:',
+      duplicate_designation: 'Benennung kommt doppelt vor:',
+      invalid_value: 'Unbekannter Wert:',
+      conflicting_value: 'Zeilen desselben Concepts widersprechen sich:',
+      too_long: 'Zu lang:',
+    },
   },
 
   errors: {
     generic: 'Da ist etwas schiefgegangen.',
     offline: 'Der Server ist nicht erreichbar.',
     forbidden: 'Dafür reicht deine Rolle nicht.',
+    sessionExpired: 'Deine Sitzung ist abgelaufen. Melde dich an und versuche es noch einmal.',
   },
 } as const
 
@@ -320,6 +413,7 @@ export const en: Translations = {
     language: 'Language',
     languages: 'Languages',
     of: 'of',
+    discardUnsaved: 'There are unsaved changes. Leave anyway and discard them?',
   },
 
   status: {
@@ -348,6 +442,7 @@ export const en: Translations = {
   nav: {
     terms: 'Terms',
     queue: 'Review',
+    check: 'Check text',
     mine: 'My proposals',
     signOut: 'Sign out',
     admin: 'Administration',
@@ -361,6 +456,7 @@ export const en: Translations = {
     password: 'Password',
     submit: 'Sign in',
     failed: 'That email address or password is not right.',
+    expired: 'Your session has ended. What you typed is still there: sign in, then save again.',
     throttled:
       'Too many failed attempts for this address. Wait a few minutes, then try again.',
   },
@@ -412,6 +508,9 @@ export const en: Translations = {
     updated: 'Changed',
     previous: 'Previous',
     next: 'Next',
+    export: 'Approved entries of this selection as CSV:',
+    exportConcepts: 'one row per concept',
+    exportDesignations: 'one row per designation, with every field',
   },
 
   concept: {
@@ -583,14 +682,100 @@ export const en: Translations = {
     history: 'Change history',
     noHistory: 'Nothing recorded yet.',
     created: 'created',
+    assigned: 'claimed or assigned',
+    released: 'released',
+    outcome: {
+      submitted: 'Submitted',
+      changes_requested: 'Changes requested',
+      approved: 'Approved',
+      rejected: 'Rejected',
+    },
     changedFrom: 'from',
     changedTo: 'to',
+  },
+
+  check: {
+    title: 'Check text',
+    intro:
+      'Finds forbidden and deprecated designations in a text and names the right one. Compares with approved entries only; the text is not stored.',
+    text: 'Text',
+    submit: 'Check',
+    findings: 'Findings',
+    nothing: 'Nothing to report',
+    nothingHint:
+      'No approved rule was broken. The check does not recognise compounds or plurals that change the stem.',
+    found: 'Found',
+    reason: 'Reason',
+    replacement: 'Instead',
+    hint: 'Note',
+    noReplacement: 'no replacement recorded',
+    allowedElsewhere: 'This designation is correct in another concept. Check which one is meant here.',
+    reasons: { forbidden: 'Forbidden', deprecated: 'Deprecated', retired: 'Retired' },
+  },
+
+  importCsv: {
+    link: 'Import',
+    title: 'Import CSV',
+    intro:
+      'Adds new concepts from a table. The import never changes existing entries. Nothing is saved until you click Import below.',
+    file: 'CSV file',
+    columns: 'Assign columns',
+    columnsHint:
+      'Suggested from the headers. Several designations or domains in one cell are separated by | or ;.',
+    column: 'Column',
+    samples: 'Examples',
+    target: 'Becomes',
+    ignore: 'Do not import',
+    general: 'General',
+    conceptKey: 'Concept number (groups rows)',
+    rowLanguage: 'Language given in the row',
+    designationSource: 'Source of the designation',
+    defaultLanguage: 'Language if the row names none',
+    targetStatus: 'Create entries as',
+    statuses: {
+      draft: 'Draft',
+      proposed: 'Proposed — to be reviewed',
+      approved: 'Approved — already agreed on',
+    },
+    skipDuplicates: 'Leave out concepts whose term already exists in that language',
+    skipInvalid: 'Leave out concepts with errors and import the rest',
+    outcome: 'Result of the check',
+    adds: 'New concepts: {concepts}, entries: {entries}',
+    newDomains: 'New domains:',
+    heldBack: 'Without a definition, so proposed instead of approved: {count}',
+    duplicates: 'Left out because they exist already',
+    twiceInFile: 'more than once in the file',
+    errors: 'Errors',
+    row: 'Row',
+    run: 'Import ({concepts})',
+    running: 'Importing … Large files take a moment.',
+    done: 'Imported. New concepts: {concepts}, entries: {entries}.',
+    problems: {
+      unreadable: 'The file cannot be read as CSV.',
+      empty: 'The file has no data below the header row.',
+      no_term_column: 'Assign “Term” to at least one column.',
+      no_language:
+        'It is unclear which language some columns are in. Choose a language below or assign a language column.',
+      target_twice: 'Two columns are assigned to the same field.',
+    },
+    errorCodes: {
+      unknown_language: 'Not a content language of this workspace:',
+      missing_language: 'The language is missing.',
+      missing_term: 'The term is missing; there is only',
+      missing_preferred: 'No designation is preferred:',
+      several_preferred: 'More than one designation is preferred:',
+      duplicate_designation: 'Designation appears twice:',
+      invalid_value: 'Unknown value:',
+      conflicting_value: 'Rows of the same concept contradict each other:',
+      too_long: 'Too long:',
+    },
   },
 
   errors: {
     generic: 'Something went wrong.',
     offline: 'The server is not reachable.',
     forbidden: 'Your role is not enough for that.',
+    sessionExpired: 'Your session has ended. Sign in and try again.',
   },
 }
 

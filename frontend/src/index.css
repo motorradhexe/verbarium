@@ -15,7 +15,7 @@
   --accent-ink: #ffffff;
   --danger: #a4342a;
 
-  --draft: #8a8178;
+  --draft: #6f675f;
   --proposed: #8a6d1f;
   --in-review: #1f5f8a;
   --approved: #2c6e3f;
@@ -33,7 +33,7 @@
     --accent: #c08f6a;
     --accent-ink: #1a1613;
 
-    --draft: #9a9189;
+    --draft: #aba299;
     --proposed: #c9a53f;
     --in-review: #6fa8cd;
     --approved: #6cb37f;
@@ -252,6 +252,33 @@ legend {
   flex: 1 1 18rem;
 }
 
+.filters__toggle {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  .filters__toggle {
+    display: inline-block;
+  }
+
+  .filters:not(.filters--open) > :not(.filters__search, .filters__toggle) {
+    display: none;
+  }
+}
+
+.dialog {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 1.5rem;
+  width: min(28rem, 90vw);
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+
 /* --- Term list --------------------------------------------------------- */
 
 /* Wide tables scroll inside their own box rather than the page. */
@@ -297,7 +324,6 @@ legend {
 .cell--gap {
   color: var(--ink-muted);
   font-style: italic;
-  opacity: 0.7;
 }
 
 /* --- Badges ------------------------------------------------------------ */
@@ -537,4 +563,35 @@ details summary {
 
 .app__user:hover {
   color: inherit;
+}
+
+/* --- Terminology check (D21), CSV import (D11) --------------------------- */
+
+.checked-text {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Underlined as well as coloured, so it does not depend on colour alone. */
+mark {
+  background: transparent;
+  color: var(--danger);
+  font-weight: 600;
+  text-decoration: underline wavy;
+}
+
+mark.mark--deprecated,
+mark.mark--retired {
+  color: var(--proposed);
+  text-decoration-style: dotted;
+}
+
+.import {
+  min-width: 0;
+}
+
+.outcome {
+  margin: 0;
+  padding-left: 1.2rem;
 }

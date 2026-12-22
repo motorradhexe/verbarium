@@ -9,6 +9,7 @@ import { LanguageSelect } from '../components/LanguageSelect'
 import { useWorkspace } from '../workspace/useWorkspace'
 import { ErrorMessage } from '../components/Feedback'
 import { useI18n } from '../i18n'
+import { useUnsaved } from '../unsaved'
 import {
   checkDesignations,
   emptyDesignation,
@@ -35,6 +36,9 @@ export function NewConcept() {
   const [problem, setProblem] = useState<DesignationProblem | null>(null)
   const [busy, setBusy] = useState(false)
   const workspace = useWorkspace()
+  const release = useUnsaved(
+    definition !== '' || designations.some((item) => item.text.trim() !== ''),
+  )
 
   useEffect(() => {
     api.listDomains().then(setDomains).catch(() => setDomains([]))
@@ -58,6 +62,7 @@ export function NewConcept() {
           },
         ],
       })
+      release()
       navigate(`/concepts/${concept.id}`)
     } catch (failure) {
       setError(failure)

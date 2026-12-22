@@ -10,6 +10,7 @@ import { availableLanguages } from '../workspace/languages'
 import { useWorkspace } from '../workspace/useWorkspace'
 import { ErrorMessage } from '../components/Feedback'
 import { useI18n } from '../i18n'
+import { useUnsaved } from '../unsaved'
 import {
   checkDesignations,
   emptyDesignation,
@@ -44,6 +45,14 @@ export function EntryEditor({ entry, conceptId, existingLanguages = [], onCancel
   const [error, setError] = useState<unknown>(null)
   const [problem, setProblem] = useState<DesignationProblem | null>(null)
   const [busy, setBusy] = useState(false)
+  // The version these fields were filled from. The page may reload the entry
+  // while this form stays open; saving with the newer version would then
+  // overwrite changes nobody here has seen. → D4
+  const [version] = useState(entry?.version)
+
+  const content = JSON.stringify([designations, definition, contextExample, source, notes])
+  const [initialContent] = useState(content)
+  const release = useUnsaved(content !== initialContent)
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -65,12 +74,13 @@ export function EntryEditor({ entry, conceptId, existingLanguages = [], onCancel
     }
 
     try {
-      if (entry) {
+      if (entry && version !== undefined) {
         // The version travels along so a stale edit is refused. → D4
-        await api.updateTerm(entry.id, entry.version, fields)
+        await api.updateTerm(entry.id, version, fields)
       } else if (conceptId) {
         await api.addTerm(conceptId, { language_code: languageCode.trim().toLowerCase(), ...fields })
       }
+      release()
       onSaved()
     } catch (failure) {
       setError(failure)

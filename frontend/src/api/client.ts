@@ -11,6 +11,9 @@ import type {
   Concept,
   ConceptPage,
   Domain,
+  Finding,
+  ImportOptions,
+  ImportResult,
   QueueScope,
   Role,
   ReviewComment,
@@ -75,6 +78,15 @@ export function extractDetail(payload: unknown, fallback: string): string {
   return fallback
 }
 
+const expiryListeners = new Set<() => void>()
+
+/** Calls back when a request is refused because the session has ended.
+ *  Returns the function to unsubscribe. */
+export function onSessionExpired(listener: () => void): () => void {
+  expiryListeners.add(listener)
+  return () => expiryListeners.delete(listener)
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`/api${path}`, {
     ...init,
@@ -91,6 +103,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       payload = await response.json()
     } catch {
       // A response without a JSON body — the status still tells us enough.
+    }
+    // Under /auth a 401 is an answer, not a surprise: nobody signed in yet,
+    // or a wrong password.
+    if (response.status === 401 && !path.startsWith('/auth/')) {
+      for (const listener of expiryListeners) listener()
     }
     throw new ApiError(response.status, extractDetail(payload, response.statusText))
   }
@@ -133,6 +150,16 @@ export interface ConceptFilters {
   date_to?: string
   limit?: number
   offset?: number
+}
+
+/** Where to download the approved entries of what the list shows. A plain
+ *  link, so the browser handles the file; the session cookie goes along. */
+export function exportUrl(
+  filters: ConceptFilters,
+  layout: 'concepts' | 'designations',
+  delimiter: 'comma' | 'semicolon',
+): string {
+  return `/api/export/csv${query({ ...filters, limit: undefined, offset: undefined, layout, delimiter })}`
 }
 
 export const api = {
@@ -222,6 +249,15 @@ export const api = {
     ),
   termComments: (id: string) => request<ReviewComment[]>(`/terms/${id}/comments`),
   termHistory: (id: string) => request<ChangeHistoryEntry[]>(`/terms/${id}/history`),
+
+  /** Forbidden, deprecated, and retired wording in a text. → D21 */
+  checkText: (text: string, language: string) =>
+    request<{ findings: Finding[] }>('/check', {
+      method: 'POST',
+      body: JSON.stringify({ text, language }),
+    }),
+  importCsv: (body: ImportOptions & { dry_run: boolean }) =>
+    request<ImportResult>('/import/csv', { method: 'POST', body: JSON.stringify(body) }),
 
   listUsers: () => request<UserProfile[]>('/users'),
   createUser: (body: { email: string; display_name: string; password: string; role: Role }) =>

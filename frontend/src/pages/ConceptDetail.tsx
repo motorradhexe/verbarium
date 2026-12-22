@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 
 import { ApiError, api } from '../api/client'
 import type { Concept, Designation, TermEntry, TransitionAction } from '../api/types'
@@ -11,6 +11,7 @@ import { LifecycleBadge, StatusBadge } from '../components/StatusBadge'
 import { useI18n } from '../i18n'
 import { byUsage } from './designations'
 import { EntryEditor } from './EntryEditor'
+import { changePhrase, changeValue, fieldLabel } from './history'
 
 /** What to call a concept, which has no name of its own.
  *
@@ -150,7 +151,7 @@ function DesignationText({ item }: { item: Designation }) {
 }
 
 function EntryPanel({ entry, onChanged }: { entry: TermEntry; onChanged: () => void }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const groups = byUsage(entry.designations)
   const { can, user } = useSession()
   // Mirrors the backend: editors edit anything, a contributor their own draft.
@@ -264,8 +265,8 @@ function EntryPanel({ entry, onChanged }: { entry: TermEntry; onChanged: () => v
             {comments.map((comment) => (
               <li key={comment.id}>
                 <span className="muted small">
-                  {new Date(comment.created_at).toLocaleString()}
-                  {comment.transition ? ` · ${comment.transition}` : ''}
+                  {comment.author_name} · {new Date(comment.created_at).toLocaleString(locale)}
+                  {comment.transition ? ` · ${t.workflow.outcome[comment.transition]}` : ''}
                 </span>
                 <p>{comment.body}</p>
               </li>
@@ -284,16 +285,16 @@ function EntryPanel({ entry, onChanged }: { entry: TermEntry; onChanged: () => v
               {history.map((change) => (
                 <li key={change.id}>
                   <span className="muted small">
-                    {new Date(change.changed_at).toLocaleString()}
+                    {change.changed_by_name} ·{' '}
+                    {new Date(change.changed_at).toLocaleString(locale)}
                   </span>
                   <p>
-                    {change.field === 'created' ? (
-                      t.workflow.created
-                    ) : (
+                    {changePhrase(change, t) ?? (
                       <>
-                        <strong>{change.field}</strong> {t.workflow.changedFrom}{' '}
-                        <em>{change.old_value ?? t.common.none}</em> {t.workflow.changedTo}{' '}
-                        <em>{change.new_value ?? t.common.none}</em>
+                        <strong>{fieldLabel(change.field, t)}</strong> {t.workflow.changedFrom}{' '}
+                        <em>{changeValue(change.field, change.old_value, t)}</em>{' '}
+                        {t.workflow.changedTo}{' '}
+                        <em>{changeValue(change.field, change.new_value, t)}</em>
                       </>
                     )}
                   </p>
@@ -311,6 +312,9 @@ export function ConceptDetail() {
   const { t, locale } = useI18n()
   const { can } = useSession()
   const { id } = useParams<{ id: string }>()
+  // The list passes its filters along, so "back" leads to the same view.
+  const location = useLocation()
+  const listSearch = (location.state as { listSearch?: string } | null)?.listSearch ?? ''
   const [concept, setConcept] = useState<Concept | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [loading, setLoading] = useState(true)
@@ -344,13 +348,15 @@ export function ConceptDetail() {
     void load()
   }, [load])
 
-  if (loading) return <Loading />
+  // Only for a concept that is not on screen yet: a reload after saving one
+  // entry must not tear down the form open for another.
+  if (loading && concept?.id !== id) return <Loading />
 
   if (error instanceof ApiError && error.status === 404) {
     return (
       <div className="stack">
         <p className="muted">{t.concept.notFound}</p>
-        <Link to="/">{t.concept.back}</Link>
+        <Link to={`/${listSearch}`}>{t.concept.back}</Link>
       </div>
     )
   }
@@ -359,7 +365,7 @@ export function ConceptDetail() {
 
   return (
     <div className="stack">
-      <Link to="/" className="muted small">
+      <Link to={`/${listSearch}`} className="muted small">
         ← {t.concept.back}
       </Link>
 

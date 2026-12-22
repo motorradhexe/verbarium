@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
-import { ApiError, api } from '../api/client'
+import { ApiError, api, onSessionExpired } from '../api/client'
 import type { Role, UserProfile } from '../api/types'
 import { canActAs } from '../api/types'
 
@@ -10,6 +10,9 @@ interface SessionValue {
   loading: boolean
   /** Null while unknown, true when the instance has no accounts yet. */
   needsSetup: boolean | null
+  /** The session ended while the app was open. `user` stays, so the page
+   *  underneath survives until they have signed in again. */
+  expired: boolean
   signIn: (email: string, password: string) => Promise<void>
   signOut: () => Promise<void>
   refresh: () => Promise<void>
@@ -22,6 +25,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null)
   const [loading, setLoading] = useState(true)
   const [needsSetup, setNeedsSetup] = useState<boolean | null>(null)
+  const [expired, setExpired] = useState(false)
 
   const refresh = useCallback(async () => {
     try {
@@ -50,14 +54,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void refresh()
   }, [refresh])
 
+  useEffect(() => onSessionExpired(() => setExpired(true)), [])
+
   const signIn = useCallback(async (email: string, password: string) => {
     setUser(await api.login(email, password))
+    setExpired(false)
     setNeedsSetup(false)
   }, [])
 
   const signOut = useCallback(async () => {
     await api.logout()
     setUser(null)
+    setExpired(false)
   }, [])
 
   const can = useCallback(
@@ -66,8 +74,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo(
-    () => ({ user, loading, needsSetup, signIn, signOut, refresh, can }),
-    [user, loading, needsSetup, signIn, signOut, refresh, can],
+    () => ({ user, loading, needsSetup, expired, signIn, signOut, refresh, can }),
+    [user, loading, needsSetup, expired, signIn, signOut, refresh, can],
   )
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>

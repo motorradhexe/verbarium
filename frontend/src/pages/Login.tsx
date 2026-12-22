@@ -5,7 +5,8 @@ import { ErrorMessage } from '../components/Feedback'
 import { useSession } from '../auth/SessionContext'
 import { useI18n } from '../i18n'
 
-export function Login() {
+/** `intro` says why someone who was signed in has to do it again. */
+export function Login({ intro }: { intro?: string }) {
   const { t } = useI18n()
   const { signIn } = useSession()
   const [email, setEmail] = useState('')
@@ -29,6 +30,7 @@ export function Login() {
   return (
     <div className="narrow">
       <h1>{t.login.title}</h1>
+      {intro && <p>{intro}</p>}
 
       <form onSubmit={submit} className="stack">
         <label>

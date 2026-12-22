@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useLocation, useSearchParams } from 'react-router'
 
-import { api, type ConceptFilters } from '../api/client'
+import { api, exportUrl, type ConceptFilters } from '../api/client'
 import type { ConceptPage, Domain, TermStatus } from '../api/types'
 import { useSession } from '../auth/SessionContext'
 import { ErrorMessage, Loading } from '../components/Feedback'
@@ -34,8 +34,9 @@ function filtersFromParams(params: URLSearchParams): ConceptFilters {
 }
 
 export function TermList() {
-  const { t } = useI18n()
-  const { user } = useSession()
+  const { t, locale } = useI18n()
+  const { user, can } = useSession()
+  const location = useLocation()
   const [params, setParams] = useSearchParams()
   const [page, setPage] = useState<ConceptPage | null>(null)
   const [domains, setDomains] = useState<Domain[]>([])
@@ -47,14 +48,24 @@ export function TermList() {
   const offset = filters.offset ?? 0
 
   // Typing updates the URL only once the user pauses; without this every
-  // keystroke would be a request and a history entry.
-  const [searchDraft, setSearchDraft] = useState(filters.query ?? '')
+  // keystroke would be a request.
+  const query = filters.query ?? ''
+  const [searchDraft, setSearchDraft] = useState(query)
+  // The other direction: the address can change without the field, through
+  // the browser's back button or a link in the header.
+  const [shownQuery, setShownQuery] = useState(query)
+  if (query !== shownQuery) {
+    setShownQuery(query)
+    setSearchDraft(query)
+  }
   useEffect(() => {
-    if ((filters.query ?? '') === searchDraft) return
-    const timer = setTimeout(() => update({ query: searchDraft }), 300)
+    if (query === searchDraft) return
+    const timer = setTimeout(() => update({ query: searchDraft }, { replace: true }), 300)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchDraft])
+  }, [searchDraft, params])
+
+  const [filtersOpen, setFiltersOpen] = useState(false)
 
   /** Every language that appears on this page, so the table has one column
    *  each. Driven by the data rather than a fixed pair, because the workspace
@@ -89,9 +100,14 @@ export function TermList() {
     void load()
   }, [load])
 
-  function update(changes: Record<string, string | string[] | null>) {
+  function update(
+    changes: Record<string, string | string[] | null>,
+    options?: { replace: boolean },
+  ) {
     const next = new URLSearchParams(params)
-    for (const [key, value] of Object.entries(changes)) {
+    // Whatever is typed but not yet applied goes along, or choosing a filter
+    // right after typing would drop it.
+    for (const [key, value] of Object.entries({ query: searchDraft, ...changes })) {
       next.delete(key)
       if (value === null || value === '') continue
       for (const item of Array.isArray(value) ? value : [value]) next.append(key, item)
@@ -99,11 +115,16 @@ export function TermList() {
     // A filter change invalidates the page you were on — but paging itself
     // must keep the offset it just set.
     if (!('offset' in changes)) next.delete('offset')
-    setParams(next)
+    setParams(next, options)
   }
 
   const hasFilters = [...params.keys()].some((key) => key !== 'offset')
+  const activeFilters = new Set(
+    [...params.keys()].filter((key) => key !== 'offset' && key !== 'query'),
+  ).size
   const total = page?.total ?? 0
+  // A German Excel only splits a CSV file into columns at semicolons.
+  const delimiter = locale === 'de' ? 'semicolon' : 'comma'
   const mine = user !== null && filters.created_by_id === user.id
 
   return (
@@ -113,12 +134,24 @@ export function TermList() {
           <h1>{mine ? t.list.mineTitle : t.list.title}</h1>
           {mine && <p className="muted">{t.list.mineIntro}</p>}
         </div>
-        <Link to="/concepts/new" className="button">
-          {t.list.newConcept}
-        </Link>
+        <div className="row">
+          {can('editor') && (
+            <Link to="/import" className="button button--quiet">
+              {t.importCsv.link}
+            </Link>
+          )}
+          {can('contributor') && (
+            <Link to="/concepts/new" className="button">
+              {t.list.newConcept}
+            </Link>
+          )}
+        </div>
       </div>
 
-      <form className="filters" onSubmit={(event) => event.preventDefault()}>
+      <form
+        className={`filters ${filtersOpen ? 'filters--open' : ''}`}
+        onSubmit={(event) => event.preventDefault()}
+      >
         <label className="filters__search">
           {t.list.search}
           <input
@@ -128,6 +161,18 @@ export function TermList() {
             onChange={(event) => setSearchDraft(event.target.value)}
           />
         </label>
+
+        {/* Only on narrow screens, where the filters would push the list off
+            the page. */}
+        <button
+          type="button"
+          className="button button--quiet filters__toggle"
+          aria-expanded={filtersOpen}
+          onClick={() => setFiltersOpen((open) => !open)}
+        >
+          {t.list.filters}
+          {activeFilters > 0 && ` (${activeFilters})`}
+        </button>
 
         <label>
           {t.list.hasLanguage}
@@ -285,15 +330,27 @@ export function TermList() {
                       return (
                         <td key={code}>
                           {cell ? (
-                            <Link to={`/concepts/${item.id}`} className="cell">
+                            <Link
+                              to={`/concepts/${item.id}`}
+                              state={{ listSearch: location.search }}
+                              className="cell"
+                            >
                               <span className="cell__term">{cell.term}</span>
                               <StatusBadge status={cell.status} />
                             </Link>
                           ) : (
                             // The gap is the point of this view: an empty
                             // cell is what the "language missing" filter
-                            // finds. → D12
-                            <span className="cell cell--gap">{t.status.missing}</span>
+                            // finds. A link too: it leads to where it can be
+                            // filled, and a concept without any entry has no
+                            // other way in. → D12
+                            <Link
+                              to={`/concepts/${item.id}`}
+                              state={{ listSearch: location.search }}
+                              className="cell cell--gap"
+                            >
+                              {t.status.missing}
+                            </Link>
                           )}
                         </td>
                       )
@@ -329,6 +386,17 @@ export function TermList() {
               {t.list.next}
             </button>
           </div>
+
+          <p className="muted small">
+            {t.list.export}{' '}
+            <a href={exportUrl(filters, 'concepts', delimiter)} download>
+              {t.list.exportConcepts}
+            </a>{' '}
+            ·{' '}
+            <a href={exportUrl(filters, 'designations', delimiter)} download>
+              {t.list.exportDesignations}
+            </a>
+          </p>
         </>
       )}
     </div>

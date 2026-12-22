@@ -24,6 +24,7 @@ export function Layout({ children }: { children?: ReactNode }) {
             {can('contributor') && (
               <Link to={`/?created_by_id=${user.id}`}>{t.nav.mine}</Link>
             )}
+            <Link to="/check">{t.nav.check}</Link>
             {can('reviewer') && <Link to="/queue">{t.nav.queue}</Link>}
             {can('editor') && <Link to="/admin">{t.nav.admin}</Link>}
           </nav>
