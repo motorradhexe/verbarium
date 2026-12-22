@@ -14,6 +14,7 @@ from app.db.base import Base
 from app.main import app
 from app.models import Concept, Language, TermEntry, User
 from app.models.enums import Role
+from app.services.auth import login_throttle
 
 #: Long enough for the default minimum password length.
 ADMIN_PASSWORD = "correct-horse-battery-staple"
@@ -43,6 +44,14 @@ def _postgres_test_engine():
     maintenance.dispose()
 
     return create_engine(test_url)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_login_throttle() -> Iterator[None]:
+    """Failed sign-ins in one test must not lock out the next."""
+    login_throttle().clear()
+    yield
+    login_throttle().clear()
 
 
 @pytest.fixture
@@ -171,9 +180,34 @@ def as_role(client: TestClient, accounts: dict[Role, User]):
     return sign_in_as
 
 
-def patch_term(client: TestClient, term_id: str, **fields):
-    """PATCH an entry, supplying the version it was read at. → D4"""
+def designations(term: str, synonyms=(), nogo=()) -> list[dict]:
+    """The designation list for a preferred term plus admitted and forbidden
+    variants — the shape most tests need. → D20"""
+    return [
+        {"text": term, "usage_status": "preferred"},
+        *({"text": text, "usage_status": "admitted"} for text in synonyms),
+        *({"text": text, "usage_status": "forbidden"} for text in nogo),
+    ]
+
+
+def entry_json(language_code: str, term: str, *, synonyms=(), nogo=(), **fields) -> dict:
+    """A term entry payload for creating a concept or adding a language."""
+    return {
+        "language_code": language_code,
+        "designations": designations(term, synonyms, nogo),
+        **fields,
+    }
+
+
+def patch_term(client: TestClient, term_id: str, *, term: str | None = None, **fields):
+    """PATCH an entry, supplying the version it was read at. → D4
+
+    `term` is shorthand for replacing the designations with that one
+    preferred term.
+    """
     current = client.get(f"/api/terms/{term_id}").json()["version"]
+    if term is not None:
+        fields["designations"] = designations(term)
     return client.patch(f"/api/terms/{term_id}", json={"version": current, **fields})
 
 

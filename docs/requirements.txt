@@ -1,0 +1,4 @@
+# Documentation site toolchain, kept apart from the backend's dependencies.
+#   pip install -r docs/requirements.txt
+mkdocs==1.6.1
+mkdocs-material==9.8.2

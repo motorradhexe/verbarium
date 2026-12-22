@@ -1,0 +1,37 @@
+# Verbarium — production web server.
+#
+# Serves the built frontend and forwards API calls to the backend, so browser
+# and API share one origin: no CORS, and the session cookie stays first-party.
+#
+# VERBARIUM_SITE_ADDRESS decides how Caddy listens:
+#   terms.example.org   — a public domain: Caddy obtains and renews an HTTPS
+#                         certificate automatically (ports 80 and 443 must be
+#                         reachable from the internet)
+#   :80                 — plain HTTP, for a trial run or behind another proxy
+#                         that terminates TLS (the default)
+
+{$VERBARIUM_SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	@backend path /api/* /health /docs /docs/* /openapi.json
+	handle @backend {
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		root * /srv
+		# Built assets carry a content hash in their name and never change.
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		# Client-side routes such as /concepts/… are answered by the app shell.
+		try_files {path} /index.html
+		file_server
+	}
+}

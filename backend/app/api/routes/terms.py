@@ -1,8 +1,9 @@
 """Term entries: editing, the workflow, assignment, history."""
 
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.api.deps import CurrentUser, DbSession, require_role
 from app.api.presenters import present_term
@@ -13,6 +14,7 @@ from app.schemas.term import (
     AssignRequest,
     ChangeHistoryRead,
     ReviewCommentRead,
+    SimilarDesignation,
     TermEntryRead,
     TermEntryUpdate,
     TransitionRequest,
@@ -45,6 +47,50 @@ def _may_edit(entry: TermEntry, user: User) -> bool:
     if user.role.can_act_as(Role.EDITOR):
         return True
     return entry.created_by_id == user.id and entry.status is TermStatus.DRAFT
+
+
+@router.get(
+    "/similar",
+    response_model=list[SimilarDesignation],
+    summary="Existing designations resembling a text — the duplicate hint",
+)
+def similar_terms(
+    db: DbSession,
+    _user: CurrentUser,
+    text: Annotated[str, Query(max_length=500)],
+    language: Annotated[str | None, Query(max_length=2)] = None,
+    exclude_term_id: Annotated[
+        uuid.UUID | None, Query(description="The entry being edited, so it does not match itself")
+    ] = None,
+) -> list[SimilarDesignation]:
+    """Declared before `/{term_id}`, which would otherwise claim the path."""
+    return [
+        SimilarDesignation(
+            term_entry_id=entry.id,
+            concept_id=entry.concept_id,
+            language_code=entry.language_code,
+            term=entry.term,
+            matched=item.text,
+            usage_status=item.usage_status,
+            status=entry.status,
+        )
+        for entry, item in term_service.find_similar(db, text, language, exclude_term_id)
+    ]
+
+
+@router.get(
+    "/review-queue",
+    response_model=list[TermEntryRead],
+    summary="What the signed-in user's role can review now",
+    dependencies=[CanReview],
+)
+def review_queue(
+    db: DbSession,
+    user: CurrentUser,
+    scope: term_service.QueueScope = term_service.QueueScope.OPEN,
+) -> list[TermEntryRead]:
+    """Defaults to unclaimed work plus the caller's own, oldest first. → D2, D12"""
+    return [present_term(entry, user) for entry in term_service.review_queue(db, user, scope)]
 
 
 @router.get("/{term_id}", response_model=TermEntryRead, summary="One term entry")
@@ -83,10 +129,11 @@ def update_term(
     "/{term_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Delete a term entry",
-    dependencies=[CanEdit],
+    dependencies=[CanAdminister],
 )
-def delete_term(term_id: uuid.UUID, db: DbSession) -> None:
-    term_service.delete_term(db, _load(db, term_id))
+def delete_term(term_id: uuid.UUID, db: DbSession, user: CurrentUser) -> None:
+    """Admin only, like deleting a concept; the history stays readable. → D7"""
+    term_service.delete_term(db, _load(db, term_id), user)
 
 
 @router.post(
@@ -100,14 +147,25 @@ def transition_term(
     entry = _load(db, term_id)
 
     try:
-        term_service.transition(db, entry, request.action, request.comment, user)
+        term_service.transition(
+            db, entry, request.action, request.comment, user, version=request.version
+        )
+    except history_service.StaleVersion as conflict:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"This entry has changed — you were looking at version "
+                f"{conflict.expected}, it is now at {conflict.actual}. "
+                "Reload and check it before deciding."
+            ),
+        ) from None
     except workflow.TransitionForbidden as refusal:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(refusal)) from None
     except workflow.TransitionNotAllowed as refusal:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(refusal)) from None
     except (workflow.CommentRequired, workflow.IncompleteEntry) as refusal:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(refusal)
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(refusal)
         ) from None
 
     return present_term(entry, user)
@@ -128,7 +186,7 @@ def assign_term(
         term_service.assign(db, entry, request.assignee_id, user)
     except term_service.UnknownAssignee as unknown:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"No such active account: {unknown}",
         ) from None
 
@@ -140,7 +198,9 @@ def assign_term(
     response_model=list[ReviewCommentRead],
     summary="Review comments on this entry",
 )
-def term_comments(term_id: uuid.UUID, db: DbSession) -> list[ReviewCommentRead]:
+def term_comments(
+    term_id: uuid.UUID, db: DbSession, _user: CurrentUser
+) -> list[ReviewCommentRead]:
     return term_service.comments_for(db, _load(db, term_id))
 
 
@@ -151,5 +211,8 @@ def term_comments(term_id: uuid.UUID, db: DbSession) -> list[ReviewCommentRead]:
     dependencies=[CanEdit],
 )
 def term_history(term_id: uuid.UUID, db: DbSession) -> list[ChangeHistoryRead]:
-    entry = _load(db, term_id)
-    return history_service.history_for(db, HistoryEntityType.TERM_ENTRY, entry.id)
+    """Also answers for a deleted entry, whose history outlives it. → D7"""
+    changes = history_service.history_for(db, HistoryEntityType.TERM_ENTRY, term_id)
+    if not changes:
+        _load(db, term_id)  # 404 unless the entry exists
+    return changes

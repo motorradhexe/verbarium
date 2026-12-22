@@ -14,11 +14,19 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
 )
-from sqlalchemy.ext.mutable import MutableDict, MutableList
+from sqlalchemy.ext.mutable import MutableDict
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, enum_column, json_type, utcnow, uuid_pk
-from app.models.enums import EntryOrigin, TermStatus
+from app.models.enums import (
+    EntryOrigin,
+    GrammaticalGender,
+    GrammaticalNumber,
+    PartOfSpeech,
+    TermStatus,
+    TermType,
+    UsageStatus,
+)
 
 if TYPE_CHECKING:
     from app.models.concept import Concept
@@ -51,17 +59,14 @@ class TermEntry(Base):
         String(2), ForeignKey("languages.code", ondelete="RESTRICT")
     )
 
+    #: The preferred designation's text, copied from `designations` on every
+    #: write. Kept as a column so the term list can sort and show it without
+    #: loading every designation. → D20
     term: Mapped[str] = mapped_column(String(500))
     #: Nullable on purpose: required to reach Approved, not to create an entry,
     #: so quick proposals and AI candidates without a definition are possible.
     #: Enforced at the workflow transition, not by the column. → D5
     definition: Mapped[str | None] = mapped_column(Text, nullable=True)
-    synonyms: Mapped[list[str]] = mapped_column(
-        MutableList.as_mutable(json_type()), default=list, server_default="[]"
-    )
-    nogo_alternatives: Mapped[list[str]] = mapped_column(
-        MutableList.as_mutable(json_type()), default=list, server_default="[]"
-    )
     context_example: Mapped[str | None] = mapped_column(Text, nullable=True)
     source: Mapped[str | None] = mapped_column(Text, nullable=True)
     #: Internal remarks. Visibility is still open: under D10 every role can see
@@ -69,8 +74,8 @@ class TermEntry(Base):
     #: the field to the editorial roles.
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    #: Term, definition, synonyms, and NoGo alternatives, lowercased and with
-    #: diacritics stripped. Maintained by the service layer on every write —
+    #: Every designation and the definition, lowercased and with diacritics
+    #: stripped. Maintained by the service layer on every write —
     #: searching inside a JSON column is not portable across the two
     #: backends. → D16
     search_text: Mapped[str] = mapped_column(Text, default="", server_default="")
@@ -106,6 +111,56 @@ class TermEntry(Base):
     concept: Mapped["Concept"] = relationship(back_populates="term_entries")
     assignee: Mapped["User | None"] = relationship(foreign_keys=[assignee_id])
     created_by: Mapped["User"] = relationship(foreign_keys=[created_by_id])
+    designations: Mapped[list["Designation"]] = relationship(
+        back_populates="term_entry",
+        cascade="all, delete-orphan",
+        order_by="Designation.position",
+        lazy="selectin",
+    )
 
     def __repr__(self) -> str:
         return f"<TermEntry {self.language_code}:{self.term} ({self.status})>"
+
+
+class Designation(Base):
+    """One way of naming the concept in this language, with its own data.
+
+    Term autonomy: the preferred term, permitted synonyms, and forbidden
+    variants are all designations, distinguished by `usage_status`. Each can
+    carry a usage note, grammar, and source of its own — what a plain list of
+    strings could not, and what TBX and TAG both expect. → D20
+    """
+
+    __tablename__ = "designations"
+    __table_args__ = (Index("ix_designations_term_entry_id", "term_entry_id"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    term_entry_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("term_entries.id", ondelete="CASCADE")
+    )
+    #: Display order within the entry; the preferred designation comes first.
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    text: Mapped[str] = mapped_column(String(500))
+    usage_status: Mapped[UsageStatus] = mapped_column(
+        enum_column(UsageStatus, "usage_status")
+    )
+    #: Shown to everyone, unlike the entry's internal `notes`. → D18
+    usage_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    term_type: Mapped[TermType | None] = mapped_column(
+        enum_column(TermType, "term_type"), nullable=True
+    )
+    part_of_speech: Mapped[PartOfSpeech | None] = mapped_column(
+        enum_column(PartOfSpeech, "part_of_speech"), nullable=True
+    )
+    gender: Mapped[GrammaticalGender | None] = mapped_column(
+        enum_column(GrammaticalGender, "grammatical_gender"), nullable=True
+    )
+    number: Mapped[GrammaticalNumber | None] = mapped_column(
+        enum_column(GrammaticalNumber, "grammatical_number"), nullable=True
+    )
+    source: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    term_entry: Mapped[TermEntry] = relationship(back_populates="designations")
+
+    def __repr__(self) -> str:
+        return f"<Designation {self.text} ({self.usage_status})>"

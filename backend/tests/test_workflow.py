@@ -6,11 +6,12 @@ on what must be refused.
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from app.models import Language, TermStatus
+from app.models import Language, TermEntry, TermStatus
 from app.models.enums import Role
-from tests.conftest import patch_term
+from tests.conftest import entry_json, patch_term
 
 
 @pytest.fixture
@@ -27,7 +28,7 @@ def languages(db: Session) -> list[Language]:
 def make_concept(client: TestClient, term: str = "Espresso", **term_fields) -> dict:
     response = client.post(
         "/api/concepts",
-        json={"terms": [{"language_code": "de", "term": term, **term_fields}]},
+        json={"terms": [{**entry_json("de", term), **term_fields}]},
     )
     assert response.status_code == 201, response.text
     return response.json()
@@ -38,9 +39,10 @@ def first_term(concept: dict) -> str:
 
 
 def transition(client: TestClient, term_id: str, action: str, comment: str | None = None):
+    version = client.get(f"/api/terms/{term_id}").json()["version"]
     return client.post(
         f"/api/terms/{term_id}/transition",
-        json={"action": action, "comment": comment},
+        json={"version": version, "action": action, "comment": comment},
     )
 
 
@@ -64,7 +66,7 @@ class TestCreation:
         as_role(Role.CONTRIBUTOR)
 
         assert client.post(
-            "/api/concepts", json={"terms": [{"language_code": "de", "term": "Crema"}]}
+            "/api/concepts", json={"terms": [entry_json("de", "Crema")]}
         ).status_code == 201
 
     def test_a_viewer_may_not(self, client: TestClient, as_role, languages):
@@ -76,7 +78,7 @@ class TestCreation:
         as_role(Role.EDITOR)
 
         response = client.post(
-            "/api/concepts", json={"terms": [{"language_code": "fr", "term": "Café"}]}
+            "/api/concepts", json={"terms": [entry_json("fr", "Café")]}
         )
 
         assert response.status_code == 422
@@ -86,7 +88,7 @@ class TestCreation:
     ):
         """The concept and its entries are created in one transaction."""
         as_role(Role.EDITOR)
-        client.post("/api/concepts", json={"terms": [{"language_code": "fr", "term": "Café"}]})
+        client.post("/api/concepts", json={"terms": [entry_json("fr", "Café")]})
 
         assert client.get("/api/concepts").json()["total"] == 0
 
@@ -197,6 +199,59 @@ class TestTransitions:
         assert client.get(f"/api/terms/{term_id}").json()["status"] == TermStatus.DRAFT
 
 
+class TestDecidingOnWhatWasSeen:
+    """A decision applies to the wording the reviewer had in front of them. → D4"""
+
+    def test_an_edit_during_review_blocks_a_stale_approval(
+        self, client: TestClient, as_role, languages
+    ):
+        as_role(Role.EDITOR)
+        term_id = first_term(make_concept(client, definition="A short, strong coffee."))
+        advance_to_review(client, as_role, term_id)
+        as_role(Role.APPROVER)
+        seen = client.get(f"/api/terms/{term_id}").json()["version"]
+        as_role(Role.EDITOR)
+        patch_term(client, term_id, definition="Something else entirely.")
+
+        as_role(Role.APPROVER)
+        response = client.post(
+            f"/api/terms/{term_id}/transition", json={"version": seen, "action": "approve"}
+        )
+
+        assert response.status_code == 409
+        assert "Reload" in response.json()["detail"]
+        assert client.get(f"/api/terms/{term_id}").json()["status"] == TermStatus.IN_REVIEW
+        # Having read the new wording, the approver can decide.
+        assert transition(client, term_id, "approve").status_code == 200
+
+    def test_a_simultaneous_write_is_a_conflict_not_a_crash(
+        self, client: TestClient, as_role, languages, db: Session
+    ):
+        """The other write lands after this request has read the entry."""
+        as_role(Role.EDITOR)
+        term_id = first_term(make_concept(client))
+        db.execute(
+            update(TermEntry)
+            .values(version=2)
+            .execution_options(synchronize_session=False)
+        )
+
+        response = client.post(
+            f"/api/terms/{term_id}/transition", json={"version": 1, "action": "submit"}
+        )
+        db.rollback()
+
+        assert response.status_code == 409
+
+    def test_the_version_is_not_optional(self, client: TestClient, as_role, languages):
+        as_role(Role.EDITOR)
+        term_id = first_term(make_concept(client))
+
+        response = client.post(f"/api/terms/{term_id}/transition", json={"action": "submit"})
+
+        assert response.status_code == 422
+
+
 class TestReapproval:
     def test_a_substantive_edit_undoes_approval(self, client: TestClient, as_role, languages):
         """An "Approved" badge must refer to the wording it was given for. → D19"""
@@ -231,7 +286,7 @@ class TestPerLanguageStatus:
         concept = make_concept(client, definition="Ein kurzer, starker Kaffee.")
         client.post(
             f"/api/concepts/{concept['id']}/terms",
-            json={"language_code": "en", "term": "Espresso", "definition": "Short strong coffee."},
+            json={**entry_json("en", "Espresso"), "definition": "Short strong coffee."},
         )
         german = first_term(concept)
 
@@ -253,7 +308,7 @@ class TestPerLanguageStatus:
         concept = make_concept(client, definition="Ein kurzer, starker Kaffee.")
         client.post(
             f"/api/concepts/{concept['id']}/terms",
-            json={"language_code": "en", "term": "Espresso", "definition": "Short strong coffee."},
+            json={**entry_json("en", "Espresso"), "definition": "Short strong coffee."},
         )
         german = first_term(concept)
 
@@ -276,7 +331,7 @@ class TestPerLanguageStatus:
         concept = make_concept(client, definition="Ein kurzer, starker Kaffee.")
         english = client.post(
             f"/api/concepts/{concept['id']}/terms",
-            json={"language_code": "en", "term": "Espresso", "definition": "Short strong coffee."},
+            json={**entry_json("en", "Espresso"), "definition": "Short strong coffee."},
         ).json()["id"]
 
         advance_to_review(client, as_role, english)

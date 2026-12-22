@@ -21,3 +21,9 @@ class UserUpdateRequest(BaseModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=200)
     role: Role | None = None
     is_active: bool | None = None
+
+
+class PasswordResetRequest(BaseModel):
+    """An Admin sets a new password for someone who forgot theirs."""
+
+    new_password: NewPassword

@@ -89,3 +89,41 @@ class HistoryEntityType(StrEnum):
 
     CONCEPT = "concept"
     TERM_ENTRY = "term_entry"
+
+
+class UsageStatus(StrEnum):
+    """How a designation may be used. One per entry is preferred. → D20"""
+
+    PREFERRED = "preferred"
+    ADMITTED = "admitted"
+    DEPRECATED = "deprecated"
+    FORBIDDEN = "forbidden"
+
+
+class TermType(StrEnum):
+    """What kind of designation this is. → D20"""
+
+    FULL_FORM = "full_form"
+    ABBREVIATION = "abbreviation"
+    ACRONYM = "acronym"
+    SHORT_FORM = "short_form"
+
+
+class PartOfSpeech(StrEnum):
+    NOUN = "noun"
+    VERB = "verb"
+    ADJECTIVE = "adjective"
+    ADVERB = "adverb"
+    OTHER = "other"
+
+
+class GrammaticalGender(StrEnum):
+    MASCULINE = "masculine"
+    FEMININE = "feminine"
+    NEUTER = "neuter"
+    COMMON = "common"
+
+
+class GrammaticalNumber(StrEnum):
+    SINGULAR = "singular"
+    PLURAL = "plural"

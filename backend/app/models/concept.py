@@ -34,7 +34,8 @@ concept_domains = Table(
     "concept_domains",
     Base.metadata,
     Column("concept_id", Uuid, ForeignKey("concepts.id", ondelete="CASCADE"), primary_key=True),
-    Column("domain_id", Uuid, ForeignKey("domains.id", ondelete="CASCADE"), primary_key=True),
+    # RESTRICT: a domain in use must not vanish from concepts unnoticed.
+    Column("domain_id", Uuid, ForeignKey("domains.id", ondelete="RESTRICT"), primary_key=True),
 )
 
 

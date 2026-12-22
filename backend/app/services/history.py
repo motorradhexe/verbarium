@@ -4,6 +4,7 @@ Written automatically on every write. Answers *what* changed; the reasoning
 lives in review comments. → D6
 """
 
+import json
 import uuid
 from typing import Any
 
@@ -49,9 +50,40 @@ def _render(value: Any) -> str | None:
     return str(value)
 
 
+def _render_designation(item: Any) -> str:
+    """`Mahlgrad (preferred, noun, masculine — note: …)`, every field that is set."""
+    details = [
+        str(value)
+        for value in (
+            item.usage_status,
+            item.term_type,
+            item.part_of_speech,
+            item.gender,
+            item.number,
+        )
+        if value is not None
+    ]
+    # Free text is quoted, so text moved between note and source can never
+    # render the same — the snapshot must see every change. → D20
+    if item.usage_note:
+        details.append(f"note: {json.dumps(item.usage_note, ensure_ascii=False)}")
+    if item.source:
+        details.append(f"source: {json.dumps(item.source, ensure_ascii=False)}")
+    return f"{item.text} ({', '.join(details)})"
+
+
+def _snapshot_value(value: Any) -> Any:
+    # Designations are rows of their own; compared as objects, a replaced
+    # list would always differ. Their rendered text is what history shows
+    # anyway. → D20
+    if isinstance(value, list) and value and hasattr(value[0], "usage_status"):
+        return "; ".join(_render_designation(item) for item in value)
+    return value
+
+
 def snapshot(entity: Any, fields: list[str]) -> dict[str, Any]:
     """The values to compare against after a change."""
-    return {field: getattr(entity, field) for field in fields}
+    return {field: _snapshot_value(getattr(entity, field)) for field in fields}
 
 
 def record_changes(
@@ -106,6 +138,26 @@ def record_creation(
         field="created",
         old_value=None,
         new_value="created",
+        changed_by_id=changed_by.id,
+    )
+    db.add(entry)
+    return entry
+
+
+def record_deletion(
+    db: Session,
+    *,
+    entity_type: HistoryEntityType,
+    entity_id: uuid.UUID,
+    changed_by: User,
+) -> ChangeHistoryEntry:
+    """A single row marking that the entity was deleted, and by whom. → D7"""
+    entry = ChangeHistoryEntry(
+        entity_type=entity_type,
+        entity_id=entity_id,
+        field="deleted",
+        old_value=None,
+        new_value="deleted",
         changed_by_id=changed_by.id,
     )
     db.add(entry)

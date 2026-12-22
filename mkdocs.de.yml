@@ -1,0 +1,34 @@
+# Dokumentation, Deutsch. Englisch: mkdocs.yml. Gemeinsame Einstellungen:
+# docs/mkdocs-base.yml. Beide bauen: docs/scripts/build.sh.
+INHERIT: docs/mkdocs-base.yml
+site_name: Verbarium-Dokumentation
+site_url: https://motorradhexe.github.io/verbarium/de/
+docs_dir: docs/de
+site_dir: site/de
+theme:
+  language: de
+
+nav:
+  - Start: index.md
+  - Nutzerhandbuch:
+      - Rollen: user/roles.md
+      - Terme finden: user/find.md
+      - Anlegen und bearbeiten: user/create.md
+      - Der Prüfablauf: user/workflow.md
+      - Prüfen: user/review.md
+      - Concepts außer Dienst stellen: user/retire.md
+      - Dein Konto: user/account.md
+  - Administration:
+      - Installation: admin/install.md
+      - Ersteinrichtung: admin/first-run.md
+      - Konten, Sprachen und Domänen: admin/accounts.md
+      - Konfiguration: admin/configuration.md
+      - Sicherung und Wiederherstellung: admin/backup.md
+      - Updates: admin/updates.md
+      - Sicherheit: admin/security.md
+      - Fehlerbehebung: admin/troubleshooting.md
+  - Integration:
+      - REST-API: integration/api.md
+      - KI und TAG: integration/tag.md
+  - Hintergrund:
+      - Datenmodell-Entscheidungen: background/decisions.md

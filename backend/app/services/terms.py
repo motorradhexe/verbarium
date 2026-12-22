@@ -1,26 +1,26 @@
 """Term entry operations."""
 
 import uuid
+from enum import StrEnum
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.core.text import build_search_text
+from app.core.text import build_search_text, normalise
+from app.db.base import utcnow
 from app.models.concept import Concept
-from app.models.enums import HistoryEntityType, TermStatus
+from app.models.enums import HistoryEntityType, TermStatus, UsageStatus
 from app.models.history import ReviewComment
-from app.models.term import TermEntry
+from app.models.term import Designation, TermEntry
 from app.models.user import User
 from app.models.workspace import Language
-from app.schemas.term import TermEntryCreate, TermEntryUpdate
+from app.schemas.term import DesignationIn, TermEntryCreate, TermEntryUpdate
 from app.services import history, workflow
 
 #: Fields the change history tracks on a term entry.
 TRACKED_FIELDS = [
-    "term",
+    "designations",
     "definition",
-    "synonyms",
-    "nogo_alternatives",
     "context_example",
     "source",
     "notes",
@@ -41,10 +41,45 @@ class UnknownAssignee(Exception):
     pass
 
 
-def _refresh_search_text(entry: TermEntry) -> None:
-    entry.search_text = build_search_text(
-        entry.term, entry.definition, entry.synonyms, entry.nogo_alternatives
+def _refresh_derived(entry: TermEntry) -> None:
+    """Recompute the columns derived from the designations. → D16, D20"""
+    entry.term = next(
+        item.text for item in entry.designations if item.usage_status is UsageStatus.PREFERRED
     )
+    entry.search_text = build_search_text(
+        [item.text for item in entry.designations], entry.definition
+    )
+
+
+def _build_designations(items: list[DesignationIn]) -> list[Designation]:
+    """Rows for the designations a client sent, preferred first.
+
+    The request schema has already checked there is exactly one preferred
+    designation and no duplicate.
+    """
+    ordered = sorted(items, key=lambda item: item.usage_status is not UsageStatus.PREFERRED)
+    return [
+        Designation(position=position, **item.model_dump()) for position, item in enumerate(ordered)
+    ]
+
+
+def _designation_data(items: list[Designation]) -> list[tuple]:
+    """Everything stored about the designations, field by field — for
+    deciding whether a sent list differs from the stored one. → D20"""
+    return [
+        (
+            item.position,
+            item.text,
+            item.usage_status,
+            item.usage_note,
+            item.term_type,
+            item.part_of_speech,
+            item.gender,
+            item.number,
+            item.source,
+        )
+        for item in items
+    ]
 
 
 def get_term(db: Session, term_id: uuid.UUID) -> TermEntry | None:
@@ -76,10 +111,8 @@ def create_term(
     entry = TermEntry(
         concept_id=concept.id,
         language_code=language.code,
-        term=request.term,
         definition=request.definition,
-        synonyms=list(request.synonyms),
-        nogo_alternatives=list(request.nogo_alternatives),
+        designations=_build_designations(request.designations),
         context_example=request.context_example,
         source=request.source,
         notes=request.notes,
@@ -87,7 +120,7 @@ def create_term(
         status=TermStatus.DRAFT,
         created_by_id=user.id,
     )
-    _refresh_search_text(entry)
+    _refresh_derived(entry)
     db.add(entry)
     db.flush()
 
@@ -112,14 +145,38 @@ def update_term(db: Session, entry: TermEntry, request: TermEntryUpdate, user: U
 
     before = history.snapshot(entry, TRACKED_FIELDS)
 
-    changes = request.model_dump(exclude_unset=True, exclude={"version"})
+    # Only what actually differs counts: the editor sends every field, and an
+    # unchanged definition must not undo an approval. → D19
+    sent = request.model_dump(exclude_unset=True, exclude={"version", "designations"})
+    changes = {field: value for field, value in sent.items() if getattr(entry, field) != value}
+    changed = set(changes)
     for field, value in changes.items():
         setattr(entry, field, value)
 
-    if changes:
-        _refresh_search_text(entry)
+    replaced = False
+    if request.designations is not None:
+        # Replaced as a whole, and only if anything differs field by field:
+        # an identical list is left alone, so it neither churns rows nor
+        # passes for a change. Only a change in wording or usage status
+        # counts towards re-approval — correcting a note or the grammar does
+        # not. → D19, D20
+        sent = _build_designations(request.designations)
+        if _designation_data(sent) != _designation_data(entry.designations):
+            old_core = workflow.designation_core(entry.designations)
+            entry.designations = sent
+            replaced = True
+            if workflow.designation_core(entry.designations) != old_core:
+                changed.add("designations")
 
-    if workflow.needs_reapproval(entry, set(changes)):
+    if changes or replaced:
+        _refresh_derived(entry)
+        # A change only to the designations' grammar or notes leaves every
+        # column of the entry as it was, so nothing would UPDATE the row and
+        # its version would not move. Touching updated_at forces the UPDATE:
+        # the version guards the edit, and date filters see it. → D4, D13
+        entry.updated_at = utcnow()
+
+    if workflow.needs_reapproval(entry, changed):
         entry.status = TermStatus.DRAFT
 
     after = history.snapshot(entry, TRACKED_FIELDS)
@@ -136,13 +193,39 @@ def update_term(db: Session, entry: TermEntry, request: TermEntryUpdate, user: U
     return entry
 
 
-def delete_term(db: Session, entry: TermEntry) -> None:
+def record_term_deletion(db: Session, entry: TermEntry, user: User) -> None:
+    """Keep what the entry said, and who deleted it. → D7
+
+    Not committed here, so the record and the deletion land together.
+    """
+    history.record_changes(
+        db,
+        entity_type=HistoryEntityType.TERM_ENTRY,
+        entity_id=entry.id,
+        before=history.snapshot(entry, ["concept_id", "language_code", *TRACKED_FIELDS]),
+        after={},
+        changed_by=user,
+    )
+    history.record_deletion(
+        db, entity_type=HistoryEntityType.TERM_ENTRY, entity_id=entry.id, changed_by=user
+    )
+
+
+def delete_term(db: Session, entry: TermEntry, user: User) -> None:
+    """Hard delete, Admin only. The change history survives. → D7"""
+    record_term_deletion(db, entry, user)
     db.delete(entry)
     db.commit()
 
 
 def transition(
-    db: Session, entry: TermEntry, action: workflow.Action, comment: str | None, user: User
+    db: Session,
+    entry: TermEntry,
+    action: workflow.Action,
+    comment: str | None,
+    user: User,
+    *,
+    version: int,
 ) -> TermEntry:
     """Move an entry through the workflow, recording why. → D6
 
@@ -150,6 +233,10 @@ def transition(
     codes — the distinction between "wrong status", "wrong role", and
     "comment missing" is worth keeping.
     """
+    # Nobody approves wording they have not seen: the entry may have been
+    # edited since the reviewer loaded it. → D4
+    history.check_version(entry, version)
+
     rules = workflow.check(entry, action, user, comment)
 
     before = history.snapshot(entry, TRACKED_FIELDS)
@@ -209,3 +296,84 @@ def comments_for(db: Session, entry: TermEntry) -> list[ReviewComment]:
             .order_by(ReviewComment.created_at.desc())
         )
     )
+
+
+class QueueScope(StrEnum):
+    """Which part of the review queue to show. → D2, D12"""
+
+    #: Unclaimed work plus what I claimed — the default, so parallel
+    #: reviewers do not trip over each other's entries.
+    OPEN = "open"
+    MINE = "mine"
+    ALL = "all"
+
+
+def review_queue(db: Session, user: User, scope: QueueScope) -> list[TermEntry]:
+    """Entries the user's role can act on now, oldest first. → D12"""
+    statuses = workflow.reviewable_statuses(user.role)
+    if not statuses:
+        return []
+
+    statement = select(TermEntry).where(TermEntry.status.in_(statuses))
+    if scope is QueueScope.OPEN:
+        statement = statement.where(
+            or_(TermEntry.assignee_id.is_(None), TermEntry.assignee_id == user.id)
+        )
+    elif scope is QueueScope.MINE:
+        statement = statement.where(TermEntry.assignee_id == user.id)
+
+    return list(db.scalars(statement.order_by(TermEntry.updated_at.asc()).limit(200)))
+
+
+#: Below this, "similar" matches almost everything.
+SIMILAR_MIN_LENGTH = 3
+
+
+def find_similar(
+    db: Session,
+    text: str,
+    language: str | None = None,
+    exclude_entry_id: uuid.UUID | None = None,
+    limit: int = 10,
+) -> list[tuple[TermEntry, Designation]]:
+    """Existing designations that resemble `text` — the duplicate hint. → D12
+
+    Includes entries in progress, since a duplicate in review is still a
+    duplicate (D10). Same normalisation as search (D16): case and diacritics
+    do not matter, and either text may contain the other — "Espresso" warns
+    about "Espresso doppio" and the other way round.
+
+    Candidates come from the stored search text: an entry qualifies if it
+    contains any word of the input. A text containing the input contains its
+    words, and a shorter existing designation shows up when it is a whole word
+    of the input ("Espresso" for "Espresso doppio"). One that is only part of
+    a word is not found — the price of filtering in the database rather than
+    scanning every entry. The exact containment check
+    per designation follows here, since designation text is not stored
+    normalised.
+    """
+    needle = normalise(text.strip())
+    if len(needle) < SIMILAR_MIN_LENGTH:
+        return []
+
+    words = {word for word in needle.split() if len(word) >= SIMILAR_MIN_LENGTH} or {needle}
+    statement = select(TermEntry).where(
+        or_(*(TermEntry.search_text.like(f"%{word}%") for word in words))
+    )
+    if language:
+        statement = statement.where(TermEntry.language_code == language.lower())
+    if exclude_entry_id is not None:
+        statement = statement.where(TermEntry.id != exclude_entry_id)
+
+    matches: list[tuple[TermEntry, Designation]] = []
+    for entry in db.scalars(statement.order_by(TermEntry.term)):
+        for item in entry.designations:
+            candidate = normalise(item.text)
+            if len(candidate) < SIMILAR_MIN_LENGTH:
+                continue
+            if needle in candidate or candidate in needle:
+                matches.append((entry, item))
+                break
+        if len(matches) >= limit:
+            break
+    return matches

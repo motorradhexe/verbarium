@@ -1,0 +1,52 @@
+# Weekly dependency updates. Minor and patch releases arrive grouped in one
+# pull request per ecosystem, so CI checks them together; major releases come
+# one by one, since each may need code changes. Security updates are not
+# batched — enable them under Settings → Advanced Security → Dependabot.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /backend
+    schedule:
+      interval: weekly
+    groups:
+      backend:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    groups:
+      frontend:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directories: [/backend, /frontend]
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: pip
+    directory: /docs
+    schedule:
+      interval: weekly
+    groups:
+      docs:
+        update-types: [minor, patch]
+    ignore:
+      # MkDocs 2 drops the plugin and theme API that Material for MkDocs uses.
+      # The way forward is Zensical, not MkDocs 2 — see CONTRIBUTING.md.
+      - dependency-name: mkdocs
+        update-types: ["version-update:semver-major"]

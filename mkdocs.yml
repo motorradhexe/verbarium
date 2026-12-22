@@ -1,0 +1,33 @@
+# Documentation site, English. German: mkdocs.de.yml. Shared settings:
+# docs/mkdocs-base.yml. Build both with docs/scripts/build.sh.
+INHERIT: docs/mkdocs-base.yml
+site_name: Verbarium documentation
+docs_dir: docs/en
+site_dir: site
+theme:
+  language: en
+
+nav:
+  - Home: index.md
+  - User guide:
+      - Roles: user/roles.md
+      - Finding terms: user/find.md
+      - Creating and editing: user/create.md
+      - The review workflow: user/workflow.md
+      - Reviewing: user/review.md
+      - Retiring a concept: user/retire.md
+      - Your account: user/account.md
+  - Administration:
+      - Installing: admin/install.md
+      - First run: admin/first-run.md
+      - Accounts, languages, and domains: admin/accounts.md
+      - Configuration: admin/configuration.md
+      - Backup and restore: admin/backup.md
+      - Updates: admin/updates.md
+      - Security: admin/security.md
+      - Troubleshooting: admin/troubleshooting.md
+  - Integration:
+      - REST API: integration/api.md
+      - AI and TAG: integration/tag.md
+  - Background:
+      - Data model decisions: background/decisions.md

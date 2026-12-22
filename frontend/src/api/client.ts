@@ -11,10 +11,14 @@ import type {
   Concept,
   ConceptPage,
   Domain,
+  QueueScope,
+  Role,
   ReviewComment,
+  SimilarDesignation,
   TermEntry,
   TransitionAction,
   UserProfile,
+  Workspace,
 } from './types'
 
 export class ApiError extends Error {
@@ -121,6 +125,12 @@ export interface ConceptFilters {
   domain_id?: string[]
   lifecycle?: string
   assignee_id?: string
+  /** Entries this user created — "my proposals". → D12 */
+  created_by_id?: string
+  /** → D13 */
+  date_field?: string
+  date_from?: string
+  date_to?: string
   limit?: number
   offset?: number
 }
@@ -138,9 +148,28 @@ export const api = {
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
   me: () => request<UserProfile>('/auth/me'),
 
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<void>('/auth/password', {
+      method: 'POST',
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    }),
+
+  workspace: () => request<Workspace>('/workspace'),
+  renameWorkspace: (name: string) =>
+    request<Workspace>('/workspace', { method: 'PATCH', body: JSON.stringify({ name }) }),
+  /** The complete, ordered list; languages left out are removed. */
+  setLanguages: (languages: { code: string; name?: string }[]) =>
+    request<Workspace>('/workspace/languages', {
+      method: 'PUT',
+      body: JSON.stringify({ languages }),
+    }),
+
   listDomains: () => request<Domain[]>('/domains'),
   createDomain: (name: string) =>
     request<Domain>('/domains', { method: 'POST', body: JSON.stringify({ name }) }),
+  renameDomain: (id: string, name: string) =>
+    request<Domain>(`/domains/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+  deleteDomain: (id: string) => request<void>(`/domains/${id}`, { method: 'DELETE' }),
 
   listConcepts: (filters: ConceptFilters) => request<ConceptPage>(`/concepts${query(filters)}`),
   getConcept: (id: string) => request<Concept>(`/concepts/${id}`),
@@ -171,18 +200,37 @@ export const api = {
       // rather than silently overwriting someone else's. → D4
       body: JSON.stringify({ version, ...fields }),
     }),
-  transitionTerm: (id: string, action: TransitionAction, comment?: string) =>
+  /** Carries the version the user was looking at, so nobody approves a text
+   *  that changed in the meantime. → D4 */
+  transitionTerm: (id: string, version: number, action: TransitionAction, comment?: string) =>
     request<TermEntry>(`/terms/${id}/transition`, {
       method: 'POST',
-      body: JSON.stringify({ action, comment: comment ?? null }),
+      body: JSON.stringify({ version, action, comment: comment ?? null }),
     }),
   assignTerm: (id: string, assigneeId: string | null) =>
     request<TermEntry>(`/terms/${id}/assignee`, {
       method: 'POST',
       body: JSON.stringify({ assignee_id: assigneeId }),
     }),
+  /** What the signed-in role can review now. → D12 */
+  reviewQueue: (scope: QueueScope) =>
+    request<TermEntry[]>(`/terms/review-queue${query({ scope })}`),
+  /** The duplicate hint. → D12 */
+  similarTerms: (text: string, language?: string, excludeTermId?: string) =>
+    request<SimilarDesignation[]>(
+      `/terms/similar${query({ text, language, exclude_term_id: excludeTermId })}`,
+    ),
   termComments: (id: string) => request<ReviewComment[]>(`/terms/${id}/comments`),
   termHistory: (id: string) => request<ChangeHistoryEntry[]>(`/terms/${id}/history`),
 
   listUsers: () => request<UserProfile[]>('/users'),
+  createUser: (body: { email: string; display_name: string; password: string; role: Role }) =>
+    request<UserProfile>('/users', { method: 'POST', body: JSON.stringify(body) }),
+  updateUser: (id: string, fields: { role?: Role; is_active?: boolean; display_name?: string }) =>
+    request<UserProfile>(`/users/${id}`, { method: 'PATCH', body: JSON.stringify(fields) }),
+  resetPassword: (id: string, newPassword: string) =>
+    request<void>(`/users/${id}/password`, {
+      method: 'POST',
+      body: JSON.stringify({ new_password: newPassword }),
+    }),
 }

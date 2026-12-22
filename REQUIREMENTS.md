@@ -65,6 +65,9 @@ wizard creates the first Admin account.
 External identity providers (OIDC) are not part of v1.0 and can be added
 without schema changes to existing data. → D15
 
+Repeated failed sign-ins for one address are refused for a short window
+(default: five within fifteen minutes). → D22
+
 ### Approval Workflow
 
 ```
@@ -111,15 +114,17 @@ review cycle, and the concept shows the roll-up ("2 of 3 languages approved").
 
 Each concept has one TermEntry per language.
 
+Every designation — preferred term, synonym, forbidden variant — is its own
+record (term autonomy) → D20.
+
 | Field | Required | Type | Notes |
 |---|---|---|---|
 | `id` | Auto | UUID | |
 | `concept_id` | Yes | FK | Links to ConceptEntry |
 | `language` | Yes | ISO 639-1 | e.g. `de`, `en` |
-| `term` | Yes | Text | Preferred term |
+| `term` | Auto | Text | Preferred designation, derived from `designations` |
+| `designations` | Yes | Designation[] | At least one; exactly one preferred → see below |
 | `definition` | To approve | Text | Definition in this language. Required to reach Approved, not on creation → D5 |
-| `synonyms` | No | Text[] | Permitted alternative forms |
-| `nogo_alternatives` | No | Text[] | Forbidden alternatives — must not be used |
 | `context_example` | No | Text | Example sentence or usage context |
 | `source` | No | URL / Text | Origin of term or definition |
 | `notes` | No | Text | Internal remarks |
@@ -130,6 +135,19 @@ Each concept has one TermEntry per language.
 | `created_at` | Auto | Timestamp | |
 | `updated_at` | Auto | Timestamp | |
 | `version` | Auto | Integer | Optimistic locking → D4 |
+
+### Designation (per term entry)
+
+| Field | Required | Type | Notes |
+|---|---|---|---|
+| `text` | Yes | Text | The designation itself, unique within the entry (case ignored) |
+| `usage_status` | Yes | Enum | preferred, admitted, deprecated, forbidden |
+| `usage_note` | No | Text | Shown to everyone, unlike `notes` |
+| `term_type` | No | Enum | full form, abbreviation, acronym, short form |
+| `part_of_speech` | No | Enum | noun, verb, adjective, adverb, other |
+| `gender` | No | Enum | masculine, feminine, neuter, common |
+| `number` | No | Enum | singular, plural |
+| `source` | No | Text | Where this designation is attested |
 | `custom_fields` | No | JSON | Workspace-defined additional fields |
 
 ### Change History
@@ -197,6 +215,22 @@ User provides a URL, Confluence space, or OpenAPI spec → same extraction flow 
 
 All AI-generated entries enter the standard approval workflow. No AI output is approved automatically.
 
+### Terminology Augmented Generation (TAG) — proposed, → D21
+
+The modes above bring AI output into the termbase. TAG is the opposite
+direction: approved terminology goes into the prompts of a language model, so
+that generated and translated text uses the right terms and avoids forbidden
+ones.
+
+- **Deterministic lookup:** the designations found in a text, not a vector
+  search over the glossary.
+- **Compact output:** Markdown, JSON, or short prose instead of TBX.
+- **Approved only**, plus forbidden designations with their replacement and
+  deprecated concepts with their successor.
+- **Staged:** Pull Mode uses it internally in v1.0; a lookup endpoint and an
+  AI-free terminology check follow in v1.1; an MCP server for assistants and
+  agents in v2.0, with the REST API.
+
 ---
 
 ## Import / Export
@@ -228,7 +262,7 @@ origin *import*. → D11
 
 - **Interface language:** German (DE) and English (EN) — selectable per user. Distinct from the languages terms are written in. → D14
 - **Content languages:** Configured per workspace, changeable after setup, validated against ISO 639-1. The term list renders one column per configured language. → D14
-- **Search:** Full-text search across terms, definitions, synonyms, NoGo alternatives. One portable implementation for both database backends in v1.0 — normalised prefix and substring matching, without stemming or ranking. → D16
+- **Search:** Full-text search across all designations and definitions. One portable implementation for both database backends in v1.0 — normalised prefix and substring matching, without stemming or ranking. → D16
 - **Filter:** By language, domain, status, assignee, date range (created or changed, defaulting to changed → D13)
 
 ### Entry Management
@@ -262,7 +296,11 @@ reviewers do not duplicate each other's work. → D2, D12
 
 ## Setup & Onboarding
 
-- Docker Compose setup with single command startup
+- Docker Compose setup with single command startup — a development stack
+  (`docker-compose.yml`) and a production stack with HTTPS
+  (`docker-compose.prod.yml`)
+- User, administration, and API documentation in German and English,
+  published at https://motorradhexe.github.io/verbarium/
 - First-run Setup Wizard:
   - Create initial Admin account
   - Configure workspace name and languages
@@ -277,10 +315,10 @@ reviewers do not duplicate each other's work. → D2, D12
 - Auth: local accounts, session cookie, all six roles
 - Workspace concept — one workspace per instance
 - Concept/Term data model, content languages configurable per workspace
-- NoGo alternatives, synonyms
+- Designations with usage status (preferred, admitted, deprecated, forbidden), usage note and grammar → D20
 - Status workflow per language (Draft → Proposed → In Review → Approved / Rejected), with a rework loop and mandatory comment on rejection
 - Change history per term, review comments
-- AI Pull Mode (single term enrichment)
+- AI Pull Mode (single term enrichment), using matching approved entries as context (TAG, D21)
 - Search and filter
 - Entry management: term list with language columns, gap filter, duplicate hint, "my proposals"
 - Review queue scoped to the signed-in role, with assignment
@@ -297,6 +335,8 @@ reviewers do not duplicate each other's work. → D2, D12
 - Upload PDF, DOCX, MD, TXT
 - AI extracts term candidates → Review Queue
 - Batch review and approval, including bulk transitions in the term list
+- TAG lookup endpoint: relevant terminology for a given text (D21)
+- Terminology check: mark forbidden designations in a text, no AI required (D21)
 
 ### v1.2 — External Sources
 - Confluence API integration
@@ -309,7 +349,8 @@ reviewers do not duplicate each other's work. → D2, D12
 - Search with stemming and relevance ranking, backend-specific → D16
 - Domain-scoped role permissions
 - Glossary export: HTML + PDF
-- REST API for external tool integration
+- REST API for external tool integration, with API tokens
+- MCP server exposing the termbase to AI assistants and agents (D21)
 
 ### v3.0 — Ecosystem
 - Git integration (Docs-as-Code, terminology in repository)
@@ -322,8 +363,9 @@ reviewers do not duplicate each other's work. → D2, D12
 ## Open Questions / TBD
 
 Data model and entry management questions are tracked with their options,
-recommendations, and outcomes in `docs/DATA-MODEL-DECISIONS.md`. D1, D7–D10 and
-D14–D16 are settled; D2–D6 and D11–D13 stand as recommendations.
+recommendations, and outcomes in `docs/DATA-MODEL-DECISIONS.md`. D1–D10,
+D12–D20 and D22 are settled and implemented; D11 (import) and D21 (TAG) stand
+as recommendations until the import and AI work starts.
 
 Still open:
 
@@ -331,7 +373,8 @@ Still open:
   whether access requires one matching domain or all of them
 - Confluence API authentication model
 - Offline/air-gapped support requirements
+- D21 (TAG): confirm the staging before the AI Pull Mode work starts
 
 ---
 
-*Last updated: 2026-08-03*
+*Last updated: 2026-12-11*

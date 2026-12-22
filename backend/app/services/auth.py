@@ -1,12 +1,14 @@
 """Authentication and session handling. → D15"""
 
 from datetime import timedelta
+from functools import lru_cache
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.core import security
 from app.core.config import get_settings
+from app.core.throttle import LoginThrottle
 from app.db.base import utcnow
 from app.models.session import UserSession
 from app.models.user import User
@@ -20,6 +22,16 @@ def normalise_email(email: str) -> str:
     `COLLATE NOCASE` — so addresses are normalised before they are stored.
     """
     return email.strip().lower()
+
+
+@lru_cache
+def login_throttle() -> LoginThrottle:
+    """The process-wide throttle, built from the settings on first use."""
+    settings = get_settings()
+    return LoginThrottle(
+        max_failures=settings.login_max_failures,
+        window_seconds=settings.login_failure_window_minutes * 60,
+    )
 
 
 def authenticate(db: Session, email: str, password: str) -> User | None:
