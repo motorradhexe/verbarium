@@ -5,7 +5,7 @@
 #   dev  — development: the Vite dev server with hot reload. The last stage,
 #          so a plain `docker compose up` keeps building it.
 
-FROM node:24-alpine AS deps
+FROM node:26-alpine AS deps
 WORKDIR /app
 # Install from the lockfile so container and host resolve identical versions.
 COPY package.json package-lock.json ./
