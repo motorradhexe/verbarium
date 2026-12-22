@@ -177,6 +177,7 @@ class TestTransitions:
 
         assert len(comments) == 1
         assert comments[0]["body"] == "Definition covers the drink."
+        assert comments[0]["author_name"] == "Reviewer"
         assert comments[0]["transition"] == "changes_requested"
 
     def test_whitespace_does_not_count_as_a_reason(self, client: TestClient, as_role, languages):

@@ -61,17 +61,7 @@ PageLimit = Annotated[int, Query(ge=1, le=200)]
 PageOffset = Annotated[int, Query(ge=0)]
 
 
-def _load(db: DbSession, concept_id: uuid.UUID) -> Concept:
-    concept = concept_service.get_concept(db, concept_id)
-    if concept is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such concept")
-    return concept
-
-
-@router.get("", response_model=ConceptPage, summary="The term list")
-def list_concepts(
-    db: DbSession,
-    user: CurrentUser,
+def concept_filters(
     query: SearchQuery = None,
     language: LanguageFilter = None,
     missing_language: MissingLanguageFilter = None,
@@ -83,10 +73,10 @@ def list_concepts(
     date_field: DateFieldFilter = concept_service.DateField.CHANGED,
     date_from: DateFrom = None,
     date_to: DateTo = None,
-    limit: PageLimit = 50,
-    offset: PageOffset = 0,
-) -> ConceptPage:
-    filters = concept_service.ConceptFilters(
+) -> concept_service.ConceptFilters:
+    """The filters of the term list, shared with the export — which takes
+    the same query string and so exports what the list shows."""
+    return concept_service.ConceptFilters(
         query=query,
         language=language,
         missing_language=missing_language,
@@ -98,9 +88,29 @@ def list_concepts(
         date_field=date_field,
         date_from=date_from,
         date_to=date_to,
-        limit=limit,
-        offset=offset,
     )
+
+
+Filters = Annotated[concept_service.ConceptFilters, Depends(concept_filters)]
+
+
+def _load(db: DbSession, concept_id: uuid.UUID) -> Concept:
+    concept = concept_service.get_concept(db, concept_id)
+    if concept is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such concept")
+    return concept
+
+
+@router.get("", response_model=ConceptPage, summary="The term list")
+def list_concepts(
+    db: DbSession,
+    user: CurrentUser,
+    filters: Filters,
+    limit: PageLimit = 50,
+    offset: PageOffset = 0,
+) -> ConceptPage:
+    filters.limit = limit
+    filters.offset = offset
     items, total = concept_service.list_concepts(db, filters)
 
     return ConceptPage(

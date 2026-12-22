@@ -3,10 +3,10 @@
 import uuid
 from enum import StrEnum
 
-from sqlalchemy import or_, select
+from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.core.text import build_search_text, normalise
+from app.core.text import build_search_text, compact, normalise, resembles, search_words
 from app.db.base import utcnow
 from app.models.concept import Concept
 from app.models.enums import HistoryEntityType, TermStatus, UsageStatus
@@ -82,18 +82,42 @@ def _designation_data(items: list[Designation]) -> list[tuple]:
     ]
 
 
+def mentions(alternatives: set[str]) -> ColumnElement[bool]:
+    """Whether an entry's search text contains any of the spellings. → D16
+
+    Also looks past hyphens in the stored text, so `Kaffeemühle` finds
+    `Kaffee-Mühle`. Escaped, because `%` and `_` are ordinary characters to
+    whoever types them.
+    """
+    unhyphenated = func.replace(TermEntry.search_text, "-", "")
+    return or_(
+        *(
+            text.contains(word, autoescape=True)
+            for word in sorted(alternatives)
+            for text in (TermEntry.search_text, unhyphenated)
+        )
+    )
+
+
 def get_term(db: Session, term_id: uuid.UUID) -> TermEntry | None:
     return db.get(TermEntry, term_id)
 
 
 def create_term(
-    db: Session, concept: Concept, request: TermEntryCreate, user: User, *, commit: bool = True
+    db: Session,
+    concept: Concept,
+    request: TermEntryCreate,
+    user: User,
+    *,
+    status: TermStatus = TermStatus.DRAFT,
+    commit: bool = True,
 ) -> TermEntry:
     """Add one language's entry to a concept.
 
     Starts as Draft regardless of who creates it — reaching any further status
     goes through the workflow, so nothing skips review by being created that
-    way.
+    way. Only an import passes another `status`, after checking that it may.
+    → D11
     """
     language = db.get(Language, request.language_code.lower())
     if language is None:
@@ -117,7 +141,7 @@ def create_term(
         source=request.source,
         notes=request.notes,
         origin=request.origin,
-        status=TermStatus.DRAFT,
+        status=status,
         created_by_id=user.id,
     )
     _refresh_derived(entry)
@@ -126,6 +150,14 @@ def create_term(
 
     history.record_creation(
         db, entity_type=HistoryEntityType.TERM_ENTRY, entity_id=entry.id, changed_by=user
+    )
+    history.record_changes(
+        db,
+        entity_type=HistoryEntityType.TERM_ENTRY,
+        entity_id=entry.id,
+        before={"status": TermStatus.DRAFT},
+        after={"status": status},
+        changed_by=user,
     )
 
     if commit:
@@ -339,9 +371,9 @@ def find_similar(
     """Existing designations that resemble `text` — the duplicate hint. → D12
 
     Includes entries in progress, since a duplicate in review is still a
-    duplicate (D10). Same normalisation as search (D16): case and diacritics
-    do not matter, and either text may contain the other — "Espresso" warns
-    about "Espresso doppio" and the other way round.
+    duplicate (D10). As tolerant as search (D16): case, diacritics, hyphens,
+    and inflection do not matter, and either text may contain the other —
+    "Espresso" warns about "Espresso doppio" and the other way round.
 
     Candidates come from the stored search text: an entry qualifies if it
     contains any word of the input. A text containing the input contains its
@@ -352,14 +384,17 @@ def find_similar(
     per designation follows here, since designation text is not stored
     normalised.
     """
-    needle = normalise(text.strip())
+    needle = compact(text)
     if len(needle) < SIMILAR_MIN_LENGTH:
         return []
 
-    words = {word for word in needle.split() if len(word) >= SIMILAR_MIN_LENGTH} or {needle}
-    statement = select(TermEntry).where(
-        or_(*(TermEntry.search_text.like(f"%{word}%") for word in words))
-    )
+    words = [
+        spellings
+        for spellings in search_words(text)
+        if any(len(spelling) >= SIMILAR_MIN_LENGTH for spelling in spellings)
+    ] or [{normalise(text.strip())}]
+    # The closed compound as well: "Kaffee Mühle" may exist as "Kaffeemühle".
+    statement = select(TermEntry).where(or_(*(mentions(word) for word in [*words, {needle}])))
     if language:
         statement = statement.where(TermEntry.language_code == language.lower())
     if exclude_entry_id is not None:
@@ -368,10 +403,9 @@ def find_similar(
     matches: list[tuple[TermEntry, Designation]] = []
     for entry in db.scalars(statement.order_by(TermEntry.term)):
         for item in entry.designations:
-            candidate = normalise(item.text)
-            if len(candidate) < SIMILAR_MIN_LENGTH:
+            if len(compact(item.text)) < SIMILAR_MIN_LENGTH:
                 continue
-            if needle in candidate or candidate in needle:
+            if resembles(text, item.text):
                 matches.append((entry, item))
                 break
         if len(matches) >= limit:

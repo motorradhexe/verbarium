@@ -53,6 +53,10 @@ class ChangeHistoryEntry(Base):
 
     changed_by: Mapped["User"] = relationship()
 
+    @property
+    def changed_by_name(self) -> str:
+        return self.changed_by.display_name
+
     def __repr__(self) -> str:
         return f"<ChangeHistoryEntry {self.entity_type}.{self.field}>"
 
@@ -84,6 +88,10 @@ class ReviewComment(Base):
 
     term_entry: Mapped["TermEntry"] = relationship()
     author: Mapped["User"] = relationship()
+
+    @property
+    def author_name(self) -> str:
+        return self.author.display_name
 
     def __repr__(self) -> str:
         return f"<ReviewComment on {self.term_entry_id}>"

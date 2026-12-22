@@ -1,7 +1,7 @@
 """Concept operations, including the term list. → D12"""
 
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
 
@@ -9,13 +9,14 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from app.core.text import normalise
+from app.core.text import search_words
 from app.db.base import utcnow
 from app.models.concept import Concept, Domain, concept_domains
 from app.models.enums import ConceptLifecycle, HistoryEntityType, TermStatus
 from app.models.term import TermEntry
 from app.models.user import User
 from app.schemas.concept import ConceptCreate, ConceptUpdate
+from app.schemas.term import TermEntryCreate
 from app.services import history, terms
 
 TRACKED_FIELDS = ["lifecycle", "superseded_by_id"]
@@ -90,6 +91,28 @@ def _resolve_domains(db: Session, domain_ids: list[uuid.UUID]) -> list[Domain]:
     return found
 
 
+def add_concept(
+    db: Session,
+    domains: list[Domain],
+    entries: list[tuple[TermEntryCreate, TermStatus]],
+    user: User,
+) -> Concept:
+    """A concept with its entries, not committed — so an import can create
+    many in one transaction."""
+    concept = Concept(created_by_id=user.id)
+    concept.domains = domains
+    db.add(concept)
+    db.flush()
+
+    history.record_creation(
+        db, entity_type=HistoryEntityType.CONCEPT, entity_id=concept.id, changed_by=user
+    )
+    for entry, status in entries:
+        terms.create_term(db, concept, entry, user, status=status, commit=False)
+
+    return concept
+
+
 def create_concept(db: Session, request: ConceptCreate, user: User) -> Concept:
     """Create a concept together with any entries supplied.
 
@@ -97,18 +120,12 @@ def create_concept(db: Session, request: ConceptCreate, user: User) -> Concept:
     validation is not a state worth leaving behind.
     """
     try:
-        concept = Concept(created_by_id=user.id)
-        concept.domains = _resolve_domains(db, request.domain_ids)
-        db.add(concept)
-        db.flush()
-
-        history.record_creation(
-            db, entity_type=HistoryEntityType.CONCEPT, entity_id=concept.id, changed_by=user
+        concept = add_concept(
+            db,
+            _resolve_domains(db, request.domain_ids),
+            [(entry, TermStatus.DRAFT) for entry in request.terms],
+            user,
         )
-
-        for entry in request.terms:
-            terms.create_term(db, concept, entry, user, commit=False)
-
         db.commit()
     except Exception:
         # Explicit, rather than relying on the request's session being
@@ -293,9 +310,10 @@ def _apply_filters(statement, filters: ConceptFilters):
     if filters.created_by_id is not None:
         entry_conditions.append(TermEntry.created_by_id == filters.created_by_id)
     if filters.query:
-        # Both sides normalised, so `Grosse` finds `Große`. → D16
-        pattern = f"%{normalise(filters.query)}%"
-        entry_conditions.append(TermEntry.search_text.like(pattern))
+        # Every word has to occur, in any order. → D16
+        entry_conditions.extend(
+            terms.mentions(alternatives) for alternatives in search_words(filters.query)
+        )
 
     if entry_conditions:
         statement = statement.where(Concept.term_entries.any(and_(*entry_conditions)))
@@ -319,12 +337,27 @@ def list_concepts(db: Session, filters: ConceptFilters) -> tuple[list[Concept], 
     statement = _apply_filters(select(Concept), filters)
     statement = (
         _with_relations(statement)
-        .order_by(Concept.updated_at.desc())
+        # The id breaks ties: an import stamps many concepts with nearly the
+        # same time, and paging must not repeat or skip any.
+        .order_by(Concept.updated_at.desc(), Concept.id)
         .limit(filters.limit)
         .offset(filters.offset)
     )
 
     return list(db.scalars(statement)), total
+
+
+def export_concepts(db: Session, filters: ConceptFilters) -> list[Concept]:
+    """Everything the filters match and an export may contain: concepts in
+    use, unless retired ones are asked for, with an approved entry. The
+    caller still has to leave out their unapproved entries. → D7, D10"""
+    allowed = replace(
+        filters,
+        statuses=[TermStatus.APPROVED],
+        lifecycle=filters.lifecycle or ConceptLifecycle.ACTIVE,
+    )
+    statement = _with_relations(_apply_filters(select(Concept), allowed))
+    return list(db.scalars(statement.order_by(Concept.created_at, Concept.id)))
 
 
 def list_domains(db: Session) -> list[Domain]:

@@ -347,6 +347,7 @@ class TestChangeHistory:
         change = client.get(f"/api/terms/{term_id}/history").json()[0]
 
         assert change["changed_by_id"] == str(editor.id)
+        assert change["changed_by_name"] == editor.display_name
 
     def test_a_contributor_cannot_read_the_history(self, client: TestClient, termbase, as_role):
         """Visible to Editors and above, per REQUIREMENTS.md."""

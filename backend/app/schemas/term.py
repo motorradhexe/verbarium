@@ -79,6 +79,13 @@ class TermEntryCreate(BaseModel):
     notes: str | None = None
     origin: EntryOrigin = EntryOrigin.MANUAL
 
+    @field_validator("language_code")
+    @classmethod
+    def _lowercase(cls, value: str) -> str:
+        """Here, so that "de" and "DE" count as the same language when a
+        concept is checked for one entry per language."""
+        return value.lower()
+
     @field_validator("designations")
     @classmethod
     def _designations(cls, value: list[DesignationIn]) -> list[DesignationIn]:
@@ -156,6 +163,9 @@ class ReviewCommentRead(BaseModel):
     id: uuid.UUID
     term_entry_id: uuid.UUID
     author_id: uuid.UUID
+    #: A review is a conversation; the name says who to talk to. The account
+    #: list itself stays with the admins.
+    author_name: str
     body: str
     transition: str | None
     created_at: UtcDatetime
@@ -169,6 +179,7 @@ class ChangeHistoryRead(BaseModel):
     old_value: str | None
     new_value: str | None
     changed_by_id: uuid.UUID
+    changed_by_name: str
     changed_at: UtcDatetime
 
 
