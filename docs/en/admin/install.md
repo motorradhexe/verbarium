@@ -75,4 +75,5 @@ curl https://terms.example.org/health
 ```
 
 `/health` reports the version, `"environment": "production"`, the database
-type, and whether the connection works.
+type, and whether the connection works. Without a database connection it
+answers `503`.

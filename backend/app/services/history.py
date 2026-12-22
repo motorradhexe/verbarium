@@ -144,6 +144,26 @@ def record_creation(
     return entry
 
 
+def record_deletion(
+    db: Session,
+    *,
+    entity_type: HistoryEntityType,
+    entity_id: uuid.UUID,
+    changed_by: User,
+) -> ChangeHistoryEntry:
+    """A single row marking that the entity was deleted, and by whom. → D7"""
+    entry = ChangeHistoryEntry(
+        entity_type=entity_type,
+        entity_id=entity_id,
+        field="deleted",
+        old_value=None,
+        new_value="deleted",
+        changed_by_id=changed_by.id,
+    )
+    db.add(entry)
+    return entry
+
+
 def history_for(
     db: Session, entity_type: HistoryEntityType, entity_id: uuid.UUID
 ) -> list[ChangeHistoryEntry]:

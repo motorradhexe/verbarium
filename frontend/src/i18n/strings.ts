@@ -278,6 +278,8 @@ export const de = {
     reject: 'Ablehnen',
     commentLabel: 'Begründung',
     commentRequired: 'Ablehnung und Überarbeitung brauchen eine Begründung.',
+    changedMeanwhile:
+      'Dieser Eintrag wurde inzwischen geändert. Lade die Seite neu und prüfe ihn, bevor du entscheidest.',
     comments: 'Anmerkungen aus der Prüfung',
     noComments: 'Noch keine Anmerkungen.',
     history: 'Änderungsverlauf',
@@ -574,6 +576,8 @@ export const en: Translations = {
     reject: 'Reject',
     commentLabel: 'Reason',
     commentRequired: 'Rejecting and requesting changes need a reason.',
+    changedMeanwhile:
+      'This entry has changed in the meantime. Reload the page and check it before deciding.',
     comments: 'Review comments',
     noComments: 'No comments yet.',
     history: 'Change history',

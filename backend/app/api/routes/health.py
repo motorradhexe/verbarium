@@ -1,6 +1,6 @@
 """Health check endpoint."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response, status
 from pydantic import BaseModel
 from sqlalchemy import text
 
@@ -23,8 +23,20 @@ class HealthResponse(BaseModel):
     database: DatabaseHealth
 
 
-@router.get("/health", response_model=HealthResponse, summary="Service health check")
-def health() -> HealthResponse:
+@router.get(
+    "/health",
+    response_model=HealthResponse,
+    summary="Service health check",
+    responses={
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "model": HealthResponse,
+            "description": "The database cannot be reached",
+        }
+    },
+)
+def health(response: Response) -> HealthResponse:
+    """503 without a database: nothing works then, and container health
+    checks and monitoring look at the status code, not at the body."""
     settings = get_settings()
 
     try:
@@ -33,9 +45,10 @@ def health() -> HealthResponse:
         connected = True
     except Exception:  # noqa: BLE001 — health must never raise
         connected = False
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
 
     return HealthResponse(
-        status="ok",
+        status="ok" if connected else "error",
         name=settings.app_name,
         version=settings.version,
         environment=settings.environment,

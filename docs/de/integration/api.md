@@ -61,11 +61,11 @@ curl -b cookies.txt 'https://terms.example.org/api/terms/review-queue?scope=open
 - **Blättern.** `GET /api/concepts` liefert standardmäßig bis zu 50 Concepts
   je Aufruf (`limit`, höchstens 200) und die Gesamtzahl `total`; weiter
   geht es mit `offset`.
-- **Gleichzeitige Änderungen.** Änderungen schicken die `version` mit, die
+- **Gleichzeitige Änderungen.** Änderungen und Workflow-Schritte schicken die `version` mit, die
   der Client zuletzt gelesen hat. Hat sich der Datensatz inzwischen
   geändert, antwortet die API mit `409 Conflict`, statt zu überschreiben.
 - **Nicht freigegebene Inhalte.** Listen enthalten Einträge in jedem Status.
   Filtere mit `status=approved`, wenn nur verbindliche Terme gefragt sind.
 - **Fehler** kommen als JSON mit dem Feld `detail`, auf Englisch.
 - **Erreichbarkeit.** `GET /health` (ohne `/api`, ohne Anmeldung) für das
-  Monitoring.
+  Monitoring. Ist die Datenbank nicht erreichbar, antwortet er mit `503`.

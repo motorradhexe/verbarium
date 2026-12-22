@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import UTC, datetime
+from itertools import combinations
 
 import pytest
 from fastapi.testclient import TestClient
@@ -109,3 +110,29 @@ class TestMyProposals:
         as_role(Role.CONTRIBUTOR)
 
         assert names(client, created_by_id=str(contributor.id)) == {"Kafee"}
+
+
+class TestCombinedFilters:
+    """Filters about the entry have to work together, on the same entry. → D12"""
+
+    def test_every_pair_of_entry_filters(self, client: TestClient, as_role, languages):
+        editor = as_role(Role.EDITOR)
+        create(client, "Espresso")
+        filters = {
+            "language": "de",
+            "status": "draft",
+            "query": "espresso",
+            "created_by": str(editor.id),
+        }
+
+        for first, second in combinations(filters, 2):
+            chosen = {first: filters[first], second: filters[second]}
+            assert names(client, **chosen) == {"Espresso"}, chosen
+
+    def test_one_entry_has_to_match_all_of_them(self, client: TestClient, as_role, languages):
+        as_role(Role.EDITOR)
+        terms = [entry_json("de", "Mahlgrad"), entry_json("en", "grind size")]
+        client.post("/api/concepts", json={"terms": terms})
+
+        assert names(client, language="de", query="grind") == set()
+        assert names(client, language="en", query="grind") == {"Mahlgrad"}

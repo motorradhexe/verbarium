@@ -177,7 +177,7 @@ edit to an approved entry returns it to Draft (D19).
 Status never moves through a plain update — only through
 `POST /api/terms/{id}/transition` — so the rules cannot be bypassed.
 
-Updates carry the version they were based on and are refused with 409 if the
+Updates and transitions carry the version they were based on and are refused with 409 if the
 entity has moved on (D4). SQLAlchemy's `version_id_col` alone does not cover
 this: each request loads the row fresh, so it always sees the current version.
 
@@ -327,7 +327,7 @@ Two of these jobs exist because of failures that everything else missed:
   extras, so a dependency declared in the wrong group only surfaces when the
   image fails to start.
 - The stack job's setup check — `/health` only asks whether the connection
-  works. It answers `ok` against a database with no tables at all, so the
+  works. It answers 503 without one, but `ok` against a database with no tables at all, so the
   health check alone cannot tell a working instance from an empty one.
 
 The development stack runs `alembic upgrade head` before starting the server,

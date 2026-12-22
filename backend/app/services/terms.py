@@ -193,13 +193,39 @@ def update_term(db: Session, entry: TermEntry, request: TermEntryUpdate, user: U
     return entry
 
 
-def delete_term(db: Session, entry: TermEntry) -> None:
+def record_term_deletion(db: Session, entry: TermEntry, user: User) -> None:
+    """Keep what the entry said, and who deleted it. → D7
+
+    Not committed here, so the record and the deletion land together.
+    """
+    history.record_changes(
+        db,
+        entity_type=HistoryEntityType.TERM_ENTRY,
+        entity_id=entry.id,
+        before=history.snapshot(entry, ["concept_id", "language_code", *TRACKED_FIELDS]),
+        after={},
+        changed_by=user,
+    )
+    history.record_deletion(
+        db, entity_type=HistoryEntityType.TERM_ENTRY, entity_id=entry.id, changed_by=user
+    )
+
+
+def delete_term(db: Session, entry: TermEntry, user: User) -> None:
+    """Hard delete, Admin only. The change history survives. → D7"""
+    record_term_deletion(db, entry, user)
     db.delete(entry)
     db.commit()
 
 
 def transition(
-    db: Session, entry: TermEntry, action: workflow.Action, comment: str | None, user: User
+    db: Session,
+    entry: TermEntry,
+    action: workflow.Action,
+    comment: str | None,
+    user: User,
+    *,
+    version: int,
 ) -> TermEntry:
     """Move an entry through the workflow, recording why. → D6
 
@@ -207,6 +233,10 @@ def transition(
     codes — the distinction between "wrong status", "wrong role", and
     "comment missing" is worth keeping.
     """
+    # Nobody approves wording they have not seen: the entry may have been
+    # edited since the reviewer loaded it. → D4
+    history.check_version(entry, version)
+
     rules = workflow.check(entry, action, user, comment)
 
     before = history.snapshot(entry, TRACKED_FIELDS)

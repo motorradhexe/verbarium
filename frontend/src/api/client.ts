@@ -200,10 +200,12 @@ export const api = {
       // rather than silently overwriting someone else's. → D4
       body: JSON.stringify({ version, ...fields }),
     }),
-  transitionTerm: (id: string, action: TransitionAction, comment?: string) =>
+  /** Carries the version the user was looking at, so nobody approves a text
+   *  that changed in the meantime. → D4 */
+  transitionTerm: (id: string, version: number, action: TransitionAction, comment?: string) =>
     request<TermEntry>(`/terms/${id}/transition`, {
       method: 'POST',
-      body: JSON.stringify({ action, comment: comment ?? null }),
+      body: JSON.stringify({ version, action, comment: comment ?? null }),
     }),
   assignTerm: (id: string, assigneeId: string | null) =>
     request<TermEntry>(`/terms/${id}/assignee`, {

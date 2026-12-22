@@ -137,6 +137,8 @@ class TermEntryRead(BaseModel):
 
 
 class TransitionRequest(BaseModel):
+    #: The version the decision is based on; 409 if it has moved on. → D4
+    version: int
     action: Action
     #: Required for the two negative outcomes. → D6
     comment: str | None = None

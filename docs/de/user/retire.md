@@ -25,6 +25,6 @@ die Seite ihn unter **Ersetzt durch**.
 Mit dem Filter **Lebenszyklus** in der Termliste zeigst du nur aktive oder
 nur außer Dienst gestellte Concepts.
 
-Administratoren können ein Concept über die API ganz löschen. Besser ist das
-Außer-Dienst-Stellen: Ein gelöschtes Concept hinterlässt keine Spur davon,
-was der alte Term bedeutet hat.
+Administratoren können ein Concept oder einen einzelnen Eintrag über die API
+ganz löschen. Besser ist das Außer-Dienst-Stellen: Gelöschtes findet die Suche
+nicht mehr. Nur der Änderungsverlauf hält fest, was darin stand.

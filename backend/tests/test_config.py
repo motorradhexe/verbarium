@@ -2,6 +2,7 @@
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy.engine import make_url
 
 from app.core.config import Settings
 
@@ -57,3 +58,18 @@ def test_both_problems_are_reported_together() -> None:
     message = str(caught.value)
     assert "SESSION_COOKIE_SECURE" in message
     assert "POSTGRES_PASSWORD" in message
+
+
+@pytest.mark.parametrize("password", ["p@ss", "100%25", "a/b:c?d#e", "plain+word=="])
+def test_special_characters_in_the_password_survive(password: str) -> None:
+    settings = make(
+        db_backend="postgres",
+        database_url=None,
+        postgres_host="db",
+        postgres_db="terms",
+        postgres_password=password,
+    )
+
+    url = make_url(settings.sqlalchemy_url)
+
+    assert (url.host, url.password, url.database) == ("db", password, "terms")

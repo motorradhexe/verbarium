@@ -5,7 +5,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 
-from app.api.deps import DbSession, require_role
+from app.api.deps import CurrentUser, DbSession, require_role
 from app.models.concept import Domain
 from app.models.enums import Role
 from app.schemas.concept import DomainCreate, DomainRead
@@ -15,7 +15,7 @@ router = APIRouter(prefix="/domains", tags=["domains"])
 
 
 @router.get("", response_model=list[DomainRead], summary="List domains")
-def list_domains(db: DbSession) -> list[DomainRead]:
+def list_domains(db: DbSession, _user: CurrentUser) -> list[DomainRead]:
     return concept_service.list_domains(db)
 
 

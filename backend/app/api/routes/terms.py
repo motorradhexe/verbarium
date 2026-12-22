@@ -129,10 +129,11 @@ def update_term(
     "/{term_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Delete a term entry",
-    dependencies=[CanEdit],
+    dependencies=[CanAdminister],
 )
-def delete_term(term_id: uuid.UUID, db: DbSession) -> None:
-    term_service.delete_term(db, _load(db, term_id))
+def delete_term(term_id: uuid.UUID, db: DbSession, user: CurrentUser) -> None:
+    """Admin only, like deleting a concept; the history stays readable. → D7"""
+    term_service.delete_term(db, _load(db, term_id), user)
 
 
 @router.post(
@@ -146,7 +147,18 @@ def transition_term(
     entry = _load(db, term_id)
 
     try:
-        term_service.transition(db, entry, request.action, request.comment, user)
+        term_service.transition(
+            db, entry, request.action, request.comment, user, version=request.version
+        )
+    except history_service.StaleVersion as conflict:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"This entry has changed — you were looking at version "
+                f"{conflict.expected}, it is now at {conflict.actual}. "
+                "Reload and check it before deciding."
+            ),
+        ) from None
     except workflow.TransitionForbidden as refusal:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(refusal)) from None
     except workflow.TransitionNotAllowed as refusal:
@@ -186,7 +198,9 @@ def assign_term(
     response_model=list[ReviewCommentRead],
     summary="Review comments on this entry",
 )
-def term_comments(term_id: uuid.UUID, db: DbSession) -> list[ReviewCommentRead]:
+def term_comments(
+    term_id: uuid.UUID, db: DbSession, _user: CurrentUser
+) -> list[ReviewCommentRead]:
     return term_service.comments_for(db, _load(db, term_id))
 
 
@@ -197,5 +211,8 @@ def term_comments(term_id: uuid.UUID, db: DbSession) -> list[ReviewCommentRead]:
     dependencies=[CanEdit],
 )
 def term_history(term_id: uuid.UUID, db: DbSession) -> list[ChangeHistoryRead]:
-    entry = _load(db, term_id)
-    return history_service.history_for(db, HistoryEntityType.TERM_ENTRY, entry.id)
+    """Also answers for a deleted entry, whose history outlives it. → D7"""
+    changes = history_service.history_for(db, HistoryEntityType.TERM_ENTRY, term_id)
+    if not changes:
+        _load(db, term_id)  # 404 unless the entry exists
+    return changes

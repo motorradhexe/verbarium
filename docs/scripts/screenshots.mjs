@@ -117,8 +117,9 @@ const beanDomain = await call(admin, 'POST', '/domains', { name: 'Bohne und Rös
 
 async function approve(api, concept) {
   for (const term of concept.term_entries) {
+    let version = term.version
     for (const action of ['submit', 'start_review', 'approve']) {
-      await call(api, 'POST', `/terms/${term.id}/transition`, { action })
+      ;({ version } = await call(api, 'POST', `/terms/${term.id}/transition`, { version, action }))
     }
   }
 }
@@ -190,7 +191,10 @@ const portafilter = await call(contributor, 'POST', '/concepts', {
   ],
 })
 for (const term of portafilter.term_entries) {
-  await call(contributor, 'POST', `/terms/${term.id}/transition`, { action: 'submit' })
+  await call(contributor, 'POST', `/terms/${term.id}/transition`, {
+    version: term.version,
+    action: 'submit',
+  })
 }
 await call(contributor, 'POST', '/concepts', {
   domain_ids: [espressoDomain.id],

@@ -63,13 +63,13 @@ function TransitionControls({ entry, onDone }: { entry: TermEntry; onDone: () =>
     setError(null)
     setBusy(true)
     try {
-      await api.transitionTerm(entry.id, action, comment || undefined)
+      await api.transitionTerm(entry.id, entry.version, action, comment || undefined)
       setComment('')
       onDone()
     } catch (failure) {
-      // The backend answers in English. For the one refusal the UI can
-      // anticipate — a missing reason — it says so in the user's language;
-      // everything else falls through to the backend's wording, which is
+      // The backend answers in English. For the refusals the UI can
+      // anticipate — a missing reason, an entry that changed since it was
+      // loaded — it says so in the user's language; everything else falls through to the backend's wording, which is
       // specific enough to be worth showing. See the note in STRUCTURE.md.
       if (
         failure instanceof ApiError &&
@@ -77,6 +77,8 @@ function TransitionControls({ entry, onDone }: { entry: TermEntry; onDone: () =>
         NEEDS_COMMENT.includes(action)
       ) {
         setError(new ApiError(422, t.workflow.commentRequired))
+      } else if (failure instanceof ApiError && failure.status === 409) {
+        setError(new ApiError(409, t.workflow.changedMeanwhile))
       } else {
         setError(failure)
       }

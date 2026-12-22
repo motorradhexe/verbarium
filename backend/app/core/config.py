@@ -15,6 +15,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, computed_field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from sqlalchemy.engine import URL
 
 #: The password docker-compose.yml uses for development. Refused in production.
 DEV_POSTGRES_PASSWORD = "verbarium"
@@ -90,10 +91,16 @@ class Settings(BaseSettings):
         if self.database_url:
             return self.database_url
         if self.db_backend == "postgres":
-            return (
-                f"postgresql+psycopg://{self.postgres_user}:{self.postgres_password}"
-                f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
-            )
+            # Escapes user and password, so `@`, `%`, or `/` in a generated
+            # password does not change what the URL means.
+            return URL.create(
+                "postgresql+psycopg",
+                username=self.postgres_user,
+                password=self.postgres_password,
+                host=self.postgres_host,
+                port=self.postgres_port,
+                database=self.postgres_db,
+            ).render_as_string(hide_password=False)
         return f"sqlite+pysqlite:///{self.sqlite_path}"
 
     @model_validator(mode="after")

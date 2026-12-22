@@ -57,10 +57,11 @@ curl -b cookies.txt 'https://terms.example.org/api/terms/review-queue?scope=open
 
 - **Paging.** `GET /api/concepts` returns up to 50 concepts per call
   by default (`limit`, up to 200) together with the `total`; page with `offset`.
-- **Concurrent edits.** Updates carry the `version` the client last read. If
+- **Concurrent edits.** Updates and workflow steps carry the `version` the client last read. If
   the record changed in between, the API answers `409 Conflict` instead of
   overwriting.
 - **Unapproved content.** Lists include entries in every status. Filter by
   `status=approved` when only binding terms are wanted.
 - **Errors** are JSON with a `detail` field, in English.
 - **Health.** `GET /health` (no `/api` prefix, no sign-in) for monitoring.
+  It answers `503` when the database cannot be reached.

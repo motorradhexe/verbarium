@@ -210,12 +210,18 @@ def reactivate(db: Session, concept: Concept, user: User) -> Concept:
     return concept
 
 
-def delete_concept(db: Session, concept: Concept) -> None:
+def delete_concept(db: Session, concept: Concept, user: User) -> None:
     """Hard delete, Admin only.
 
     The change history survives: its rows carry no foreign key to the entity
-    precisely so that they outlive it.
+    precisely so that they outlive it. What the entries said is recorded
+    before they go. → D7
     """
+    for entry in concept.term_entries:
+        terms.record_term_deletion(db, entry, user)
+    history.record_deletion(
+        db, entity_type=HistoryEntityType.CONCEPT, entity_id=concept.id, changed_by=user
+    )
     db.delete(concept)
     db.commit()
 
@@ -292,7 +298,7 @@ def _apply_filters(statement, filters: ConceptFilters):
         entry_conditions.append(TermEntry.search_text.like(pattern))
 
     if entry_conditions:
-        statement = statement.where(Concept.term_entries.any(*entry_conditions))
+        statement = statement.where(Concept.term_entries.any(and_(*entry_conditions)))
 
     statement = _apply_date_range(statement, filters)
 

@@ -23,5 +23,6 @@ successor is recorded, the page links to it under **Superseded by**.
 Use the **Lifecycle** filter on the term list to show only active or only
 retired concepts.
 
-Admins can delete a concept completely through the API. Prefer retiring: a
-deleted concept leaves no trace of what the old term meant.
+Admins can delete a concept or a single entry completely through the API.
+Prefer retiring: search no longer finds what was deleted. Only the change
+history records what it said.

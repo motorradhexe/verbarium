@@ -214,8 +214,8 @@ def reactivate_concept(concept_id: uuid.UUID, db: DbSession, user: CurrentUser) 
     summary="Delete a concept and its entries",
     dependencies=[CanAdminister],
 )
-def delete_concept(concept_id: uuid.UUID, db: DbSession) -> None:
-    concept_service.delete_concept(db, _load(db, concept_id))
+def delete_concept(concept_id: uuid.UUID, db: DbSession, user: CurrentUser) -> None:
+    concept_service.delete_concept(db, _load(db, concept_id), user)
 
 
 @router.post(

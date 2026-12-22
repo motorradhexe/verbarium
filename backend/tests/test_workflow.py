@@ -6,9 +6,10 @@ on what must be refused.
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from app.models import Language, TermStatus
+from app.models import Language, TermEntry, TermStatus
 from app.models.enums import Role
 from tests.conftest import entry_json, patch_term
 
@@ -38,9 +39,10 @@ def first_term(concept: dict) -> str:
 
 
 def transition(client: TestClient, term_id: str, action: str, comment: str | None = None):
+    version = client.get(f"/api/terms/{term_id}").json()["version"]
     return client.post(
         f"/api/terms/{term_id}/transition",
-        json={"action": action, "comment": comment},
+        json={"version": version, "action": action, "comment": comment},
     )
 
 
@@ -195,6 +197,59 @@ class TestTransitions:
         patch_term(client, term_id, status="approved")
 
         assert client.get(f"/api/terms/{term_id}").json()["status"] == TermStatus.DRAFT
+
+
+class TestDecidingOnWhatWasSeen:
+    """A decision applies to the wording the reviewer had in front of them. → D4"""
+
+    def test_an_edit_during_review_blocks_a_stale_approval(
+        self, client: TestClient, as_role, languages
+    ):
+        as_role(Role.EDITOR)
+        term_id = first_term(make_concept(client, definition="A short, strong coffee."))
+        advance_to_review(client, as_role, term_id)
+        as_role(Role.APPROVER)
+        seen = client.get(f"/api/terms/{term_id}").json()["version"]
+        as_role(Role.EDITOR)
+        patch_term(client, term_id, definition="Something else entirely.")
+
+        as_role(Role.APPROVER)
+        response = client.post(
+            f"/api/terms/{term_id}/transition", json={"version": seen, "action": "approve"}
+        )
+
+        assert response.status_code == 409
+        assert "Reload" in response.json()["detail"]
+        assert client.get(f"/api/terms/{term_id}").json()["status"] == TermStatus.IN_REVIEW
+        # Having read the new wording, the approver can decide.
+        assert transition(client, term_id, "approve").status_code == 200
+
+    def test_a_simultaneous_write_is_a_conflict_not_a_crash(
+        self, client: TestClient, as_role, languages, db: Session
+    ):
+        """The other write lands after this request has read the entry."""
+        as_role(Role.EDITOR)
+        term_id = first_term(make_concept(client))
+        db.execute(
+            update(TermEntry)
+            .values(version=2)
+            .execution_options(synchronize_session=False)
+        )
+
+        response = client.post(
+            f"/api/terms/{term_id}/transition", json={"version": 1, "action": "submit"}
+        )
+        db.rollback()
+
+        assert response.status_code == 409
+
+    def test_the_version_is_not_optional(self, client: TestClient, as_role, languages):
+        as_role(Role.EDITOR)
+        term_id = first_term(make_concept(client))
+
+        response = client.post(f"/api/terms/{term_id}/transition", json={"action": "submit"})
+
+        assert response.status_code == 422
 
 
 class TestReapproval:

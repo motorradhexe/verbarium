@@ -78,4 +78,4 @@ curl https://terms.example.org/health
 ```
 
 `/health` meldet Version, `"environment": "production"`, die Datenbankart
-und ob die Verbindung steht.
+und ob die Verbindung steht. Ohne Datenbankverbindung antwortet er mit `503`.

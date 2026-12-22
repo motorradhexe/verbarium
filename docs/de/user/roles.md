@@ -10,7 +10,7 @@ alles, was die Rollen darüber in der Tabelle können, und mehr.
 | Bearbeiter | Jeden Eintrag bearbeiten, auch die internen Anmerkungen, die nur Bearbeiter und höher sehen. Den Änderungsverlauf lesen. Concepts außer Dienst stellen und wieder in Dienst nehmen. Domänen anlegen, umbenennen und löschen. |
 | Prüfer | Die Seite *Prüfung* nutzen. Prüfungen beginnen, Überarbeitung erbitten, Einträge übernehmen und abgeben. |
 | Freigeber | Einträge freigeben und ablehnen. |
-| Administrator | Konten anlegen und verwalten, Passwörter neu setzen. Inhaltssprachen festlegen. Concepts löschen. |
+| Administrator | Konten anlegen und verwalten, Passwörter neu setzen. Inhaltssprachen festlegen. Concepts und Einträge löschen. |
 
 Die Oberfläche bietet nur an, was deine Rolle erlaubt. Der Server prüft
 zusätzlich jede Aktion; eine abgewiesene Anfrage bedeutet also, dass die

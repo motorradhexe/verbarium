@@ -1,7 +1,9 @@
 """Verbarium backend — application entrypoint."""
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.orm.exc import StaleDataError
 
 from app.api.router import api_router
 from app.api.routes import health
@@ -26,6 +28,15 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @app.exception_handler(StaleDataError)
+    def _simultaneous_write(_request: Request, _error: StaleDataError) -> JSONResponse:
+        """Two writes passed the version check at the same moment; the
+        database let only the first through. A conflict, not a crash. → D4"""
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={"detail": "Someone else changed this at the same moment. Reload first."},
+        )
 
     # Health lives at the root so orchestrators can probe it without knowing
     # about the API versioning scheme.

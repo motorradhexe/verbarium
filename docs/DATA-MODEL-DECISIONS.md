@@ -168,6 +168,9 @@ Two things only surfaced once it was wired up:
   for the one field `ConceptUpdate` can change. The concept is now touched
   explicitly when its domains change.
 
+Workflow transitions carry the version too (2026-12-22). Without it, an
+approver could release wording that was edited after they opened the page.
+
 ---
 
 ## D5 — Required fields are status-dependent
@@ -228,7 +231,9 @@ have pointed them at the replacement.
 `superseded_by` pointing at the successor concept, in v1.0. Deprecated entries
 stay searchable and render as "no longer used — see X". Hard deletion stays
 admin-only and rare, because the change history of a deleted entry is worth
-more than the row.
+more than the row. This holds for a single entry as well as a whole concept;
+deleting records what the entry said and who deleted it, and the history stays
+readable afterwards.
 
 **Consequences:** deprecation is not a review status — a deprecated entry
 keeps whatever review status it had. Export needs a rule for whether
