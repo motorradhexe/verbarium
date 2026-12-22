@@ -13,6 +13,18 @@ and forbidden — and every definition. It ignores case and accents:
 *rostgrad* finds *Röstgrad*. It matches the beginning and the inside of
 words, so *grad* finds *Mahlgrad*.
 
+You do not have to type a term exactly as it is stored:
+
+| Typed | Finds | Why |
+|---|---|---|
+| *electric grinder* | *grinder, electric* | Several words may come in any order; all of them have to occur. |
+| *Kaffee-Mühle*, *Kaffee Mühle* | *Kaffeemühle* | Hyphens and open spelling do not matter. |
+| *Kaffeemuehle* | *Kaffeemühle* | *ae*, *oe*, and *ue* count as umlauts, and the other way round. |
+| *grinders* | *grinder* | Common endings are cut if at least five letters remain. |
+
+The duplicate hint is just as tolerant. Forms that change the stem are not
+recognised, such as *Häuser* for *Haus* or *mice* for *mouse*.
+
 Searching for a forbidden designation is deliberate: someone who finds
 *Malgrad* in an old manual learns that it is forbidden and what to write
 instead.

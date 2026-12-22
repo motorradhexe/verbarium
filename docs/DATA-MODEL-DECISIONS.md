@@ -34,7 +34,7 @@ Generation and await a decision, D22 is implemented.
 | D8 | Workspace model | Accepted — one per instance |
 | D9 | Domain cardinality | Accepted — multi-valued, join table |
 | D10 | Work in progress visible | Accepted — visible and badged, exports stay approved-only |
-| D11 | Import and workflow | Proposed — target status chosen per import run |
+| D11 | Import and workflow | Accepted — target status chosen per import run |
 | D12 | Entry management views | Accepted — list, gap filter, review queue, my proposals, duplicate hint; bulk selection v1.1 |
 | D13 | Date filter semantics | Accepted — created or changed, defaulting to changed |
 | D14 | Content languages | Accepted — configurable from v1.0 |
@@ -44,7 +44,7 @@ Generation and await a decision, D22 is implemented.
 | D18 | Visibility of `notes` | Accepted — editorial roles only, blanked not omitted |
 | D19 | Editing an approved entry | Accepted — substantive edits require re-approval |
 | D20 | Term autonomy | Accepted — every designation its own record |
-| D21 | Terminology Augmented Generation | Proposed — deterministic lookup, compact output, staged |
+| D21 | Terminology Augmented Generation | Terminology check implemented; lookup and MCP server proposed |
 | D22 | Login throttling | Accepted — per address, in process |
 
 ---
@@ -321,7 +321,7 @@ about entries the user is allowed to see.
 
 ## D11 — Import and workflow
 
-**Status:** Proposed
+**Status:** Accepted (2026-12-22), implemented for CSV
 
 The import formats are specified; the status of imported entries is not.
 Both obvious answers fail: importing as *Approved* floods the termbase with
@@ -333,6 +333,21 @@ entries one at a time.
 with the choice recorded on the entries via `origin: import`. Bulk approval
 in the review queue is required for v1.0, not v1.1 — the import creates the
 need long before AI extraction does.
+
+**Implemented as:**
+
+- Draft, Proposed, or Approved per run. Approved takes the approver role, and
+  D5 still holds: an entry without a definition is proposed instead.
+- An import only adds concepts. Updating existing ones needs rules for
+  conflicts and for approved entries (D19) that nobody has asked for yet.
+- A concept whose preferred designation already exists in one of its
+  languages is skipped by default. Homonyms are legitimate, so this can be
+  turned off.
+- All or nothing: one transaction, and errors stop the import unless the
+  importer chooses to leave the concepts concerned out.
+- Languages stay two-letter codes (D14); `de-CH` is reported as unknown.
+- Bulk approval did not make it into v1.0 (D12): the target status covers
+  migrated glossaries.
 
 ---
 
@@ -470,6 +485,15 @@ compounds this is a real limitation, and it is the reason the interface exists
 complaint. The decisive argument against splitting now is support: the same
 query returning different results depending on the backend is a problem nobody
 wants to debug across two engines.
+
+**Extended (2026-12-22):** search quality did become the complaint, for
+German compounds and plurals first. The portable implementation now splits
+the query into words that may occur in any order, looks past hyphens, treats
+*ue* and *ü* alike, and cuts one inflectional ending when at least five
+letters remain. That happens on the query side in Python and in plain `LIKE`
+conditions, so both databases still give the same results and no stored data
+had to change. Ranking and real stemming remain the reason for a later
+switch.
 
 Search must respect D10 — entries in progress are findable and badged, while
 exports and the published glossary stay approved-only.
@@ -613,7 +637,8 @@ inputs — the largest single piece of work.
 
 ## D21 — Terminology Augmented Generation (TAG)
 
-**Status:** Proposed — awaiting decision; nothing implemented (2026-12-11)
+**Status:** The terminology check is implemented (2026-12-22); everything else
+is proposed and awaits a decision
 
 So far AI flows one way: into the termbase (Pull and Push Mode). TAG is the
 other direction — approved terminology goes into the prompts of a language
@@ -645,9 +670,9 @@ and self-hosting, so nothing leaves the organisation.
 
 **Prerequisites and risks:**
 
-- **Inflection.** D16 matches without stemming, so *Mahlgrads* does not find
-  *Mahlgrad*. Recognising terms in running text needs at least lemmatisation
-  or tolerant matching; D20's grammar fields help here.
+- **Inflection.** The check strips common endings, so *Mahlgrads* finds
+  *Mahlgrad*. Compounds and umlaut plurals are not recognised; that would
+  need lemmatisation.
 - **Context budget.** Only entries that occur in the text, never the whole
   glossary.
 - **Authentication.** Machine clients need API tokens; there are only session

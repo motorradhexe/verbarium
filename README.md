@@ -15,8 +15,9 @@ workflow, and find them again through search, filters, and the gap view.
 Every designation carries its own usage status, usage note, and grammar.
 Reviewers work from a review queue and claim entries; contributors follow
 their own proposals; a duplicate hint warns while typing. The
-interface is available in German and English. Import, export, and AI
-enrichment are next. See
+interface is available in German and English. Glossaries come in and go out
+as CSV, and a terminology check finds forbidden designations in a text. TBX
+and AI enrichment are next. See
 [`REQUIREMENTS.md`](REQUIREMENTS.md)
 for the full scope and roadmap, [`STRUCTURE.md`](STRUCTURE.md) for the
 repository layout, and [`docs/DATA-MODEL-DECISIONS.md`](docs/DATA-MODEL-DECISIONS.md)

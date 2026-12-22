@@ -56,6 +56,30 @@ Die Prüfwarteschlange der angemeldeten Person:
 curl -b cookies.txt 'https://terms.example.org/api/terms/review-queue?scope=open'
 ```
 
+Einen Text auf verbotene und veraltete Benennungen prüfen:
+
+```bash
+curl -b cookies.txt -H 'Content-Type: application/json' \
+  -d '{"language": "de", "text": "Der Malgrad ist zu fein."}' \
+  https://terms.example.org/api/check
+```
+
+Freigegebene Einträge als CSV, mit denselben Filtern wie `/api/concepts`:
+
+```bash
+curl -b cookies.txt -o terme.csv \
+  'https://terms.example.org/api/export/csv?layout=designations'
+```
+
+CSV importieren (Rolle *Bearbeiter*). Ohne `"dry_run": false` ist es nur
+eine Vorprüfung:
+
+```bash
+jq -Rs '{content: ., default_language: "de", dry_run: true}' terme.csv |
+  curl -b cookies.txt -H 'Content-Type: application/json' -d @- \
+  https://terms.example.org/api/import/csv
+```
+
 ## Gut zu wissen
 
 - **Blättern.** `GET /api/concepts` liefert standardmäßig bis zu 50 Concepts
@@ -66,6 +90,8 @@ curl -b cookies.txt 'https://terms.example.org/api/terms/review-queue?scope=open
   geändert, antwortet die API mit `409 Conflict`, statt zu überschreiben.
 - **Nicht freigegebene Inhalte.** Listen enthalten Einträge in jedem Status.
   Filtere mit `status=approved`, wenn nur verbindliche Terme gefragt sind.
+- **Fundstellen.** `start` und `end` der Textprüfung zählen Unicode-Zeichen.
+  JavaScript, Java und C# zählen Emojis doppelt und müssen umrechnen.
 - **Fehler** kommen als JSON mit dem Feld `detail`, auf Englisch.
 - **Erreichbarkeit.** `GET /health` (ohne `/api`, ohne Anmeldung) für das
   Monitoring. Ist die Datenbank nicht erreichbar, antwortet er mit `503`.

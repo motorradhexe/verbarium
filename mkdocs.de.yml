@@ -13,10 +13,12 @@ nav:
   - Nutzerhandbuch:
       - Rollen: user/roles.md
       - Terme finden: user/find.md
+      - Text prüfen: user/check.md
       - Anlegen und bearbeiten: user/create.md
       - Der Prüfablauf: user/workflow.md
       - Prüfen: user/review.md
       - Concepts außer Dienst stellen: user/retire.md
+      - Importieren und exportieren: user/exchange.md
       - Dein Konto: user/account.md
   - Administration:
       - Installation: admin/install.md

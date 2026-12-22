@@ -1,8 +1,9 @@
 # AI and TAG
 
 Verbarium works without any AI. AI support is planned as an optional addition,
-configured per workspace with your own API key. Nothing described on this
-page is available yet.
+configured per workspace with your own API key. The
+[terminology check](../user/check.md), which needs no AI, is available;
+everything else on this page is planned.
 
 ## Terminology Augmented Generation
 
@@ -15,7 +16,7 @@ Verbarium's plan, in stages:
 | Version | What |
 |---|---|
 | 1.0 | AI enrichment of a single term in the editor, using matching approved entries as context. |
-| 1.1 | A lookup endpoint that returns the approved entries for a text, and a terminology check that flags forbidden designations — the latter without any AI. |
+| 1.1 | A lookup endpoint that returns the approved entries for a text. |
 | 2.0 | An MCP server, so AI assistants can query the termbase directly. |
 
 Two design choices follow from tests on which data helps a model most:

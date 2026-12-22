@@ -2,7 +2,8 @@
 
 Verbarium funktioniert ohne KI. KI-Unterstützung ist als optionale
 Ergänzung geplant, eingerichtet je Arbeitsbereich mit eigenem API-Schlüssel.
-Nichts auf dieser Seite ist schon verfügbar.
+Verfügbar ist bisher der [Terminologie-Check](../user/check.md), der
+ohne KI auskommt; alles andere auf dieser Seite ist geplant.
 
 ## Terminology Augmented Generation
 
@@ -15,7 +16,7 @@ Der Plan für Verbarium, in Stufen:
 | Version | Was |
 |---|---|
 | 1.0 | KI-Anreicherung eines einzelnen Terms im Editor, mit passenden freigegebenen Einträgen als Kontext. |
-| 1.1 | Eine Abfrage, die zu einem Text die freigegebenen Einträge liefert, und ein Terminologie-Check, der verbotene Benennungen markiert – Letzterer ganz ohne KI. |
+| 1.1 | Eine Abfrage, die zu einem Text die freigegebenen Einträge liefert. |
 | 2.0 | Ein MCP-Server, damit KI-Assistenten den Terminologiebestand direkt abfragen können. |
 
 Zwei Entscheidungen folgen aus Tests dazu, welche Daten einem Modell am

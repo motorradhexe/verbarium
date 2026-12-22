@@ -14,6 +14,19 @@ und verbotene – und alle Definitionen. Groß- und Kleinschreibung und Akzente
 spielen keine Rolle: *rostgrad* findet *Röstgrad*. Gefunden wird auch, was
 am Wortanfang oder im Wort steht: *grad* findet *Mahlgrad*.
 
+Du musst einen Term nicht genau so eintippen, wie er im Bestand steht:
+
+| Eingabe | Findet | Warum |
+|---|---|---|
+| *elektrisch Kaffeemühle* | *Kaffeemühle, elektrisch* | Mehrere Wörter dürfen in beliebiger Reihenfolge stehen; vorkommen müssen alle. |
+| *Kaffee-Mühle*, *Kaffee Mühle* | *Kaffeemühle* | Bindestriche und getrennte Schreibung zählen nicht. |
+| *Kaffeemuehle* | *Kaffeemühle* | *ae*, *oe* und *ue* gelten als Umlaut – und umgekehrt. |
+| *Kaffeemühlen* | *Kaffeemühle* | Übliche Endungen fallen weg, sofern mindestens fünf Buchstaben übrig bleiben. |
+
+Der Dublettenhinweis beim Anlegen ist genauso tolerant. Nicht erkannt werden
+Formen, die den Wortstamm ändern, etwa ein Umlaut in Kombination mit einem
+kurzen Wort (*Häuser* – *Haus*).
+
 Dass auch verbotene Benennungen gefunden werden, ist Absicht: Wer *Malgrad*
 in einem alten Handbuch findet, erfährt so, dass es verboten ist und was
 stattdessen gilt.

@@ -227,8 +227,8 @@ ones.
 - **Compact output:** Markdown, JSON, or short prose instead of TBX.
 - **Approved only**, plus forbidden designations with their replacement and
   deprecated concepts with their successor.
-- **Staged:** Pull Mode uses it internally in v1.0; a lookup endpoint and an
-  AI-free terminology check follow in v1.1; an MCP server for assistants and
+- **Staged:** Pull Mode uses it internally in v1.0; the AI-free
+  terminology check exists; a lookup endpoint follows in v1.1; an MCP server for assistants and
   agents in v2.0, with the REST API.
 
 ---
@@ -239,7 +239,7 @@ ones.
 
 | Format | Notes |
 |---|---|
-| CSV | Column mapping configurable at import time |
+| CSV | Column mapping configurable at import time, with a dry run. Adds concepts, never changes existing ones |
 | JSON | Structured term objects |
 | TBX | TermBase eXchange — standard from CAT tools (memoQ, Trados) |
 
@@ -251,7 +251,7 @@ origin *import*. → D11
 
 | Format | Notes |
 |---|---|
-| CSV | All fields, filterable |
+| CSV | Approved entries, filterable; one row per concept, or one per designation with all fields |
 | TBX | Standards-compliant export for CAT tool integration |
 | HTML Glossary | Formatted, publishable *(v2.0)* |
 | PDF Glossary | Formatted *(v2.0)* |
@@ -262,7 +262,7 @@ origin *import*. → D11
 
 - **Interface language:** German (DE) and English (EN) — selectable per user. Distinct from the languages terms are written in. → D14
 - **Content languages:** Configured per workspace, changeable after setup, validated against ISO 639-1. The term list renders one column per configured language. → D14
-- **Search:** Full-text search across all designations and definitions. One portable implementation for both database backends in v1.0 — normalised prefix and substring matching, without stemming or ranking. → D16
+- **Search:** Full-text search across all designations and definitions. One portable implementation for both database backends in v1.0 — normalised prefix and substring matching per word, tolerant of hyphens, umlaut transcription, and common endings; without ranking. → D16
 - **Filter:** By language, domain, status, assignee, date range (created or changed, defaulting to changed → D13)
 
 ### Entry Management
@@ -324,8 +324,9 @@ reviewers do not duplicate each other's work. → D2, D12
 - Review queue scoped to the signed-in role, with assignment
 - Deprecation with successor reference
 - Entries in progress visible to all roles, marked as unapproved
-- Export: CSV + TBX
-- Import: CSV, JSON, TBX
+- Export: CSV (done) + TBX
+- Import: CSV (done), JSON, TBX
+- Terminology check: mark forbidden designations in a text, no AI required (D21; brought forward from v1.1, done)
 - Interface in DE + EN
 - Docker Compose, SQLite + PostgreSQL
 - Setup Wizard with sample data
@@ -336,7 +337,6 @@ reviewers do not duplicate each other's work. → D2, D12
 - AI extracts term candidates → Review Queue
 - Batch review and approval, including bulk transitions in the term list
 - TAG lookup endpoint: relevant terminology for a given text (D21)
-- Terminology check: mark forbidden designations in a text, no AI required (D21)
 
 ### v1.2 — External Sources
 - Confluence API integration
@@ -363,9 +363,9 @@ reviewers do not duplicate each other's work. → D2, D12
 ## Open Questions / TBD
 
 Data model and entry management questions are tracked with their options,
-recommendations, and outcomes in `docs/DATA-MODEL-DECISIONS.md`. D1–D10,
-D12–D20 and D22 are settled and implemented; D11 (import) and D21 (TAG) stand
-as recommendations until the import and AI work starts.
+recommendations, and outcomes in `docs/DATA-MODEL-DECISIONS.md`. D1–D20 and
+D22 are settled and implemented. Of D21 (TAG) the terminology check is
+implemented; the rest stands as a recommendation until the AI work starts.
 
 Still open:
 

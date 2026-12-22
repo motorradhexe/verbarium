@@ -12,10 +12,12 @@ nav:
   - User guide:
       - Roles: user/roles.md
       - Finding terms: user/find.md
+      - Checking a text: user/check.md
       - Creating and editing: user/create.md
       - The review workflow: user/workflow.md
       - Reviewing: user/review.md
       - Retiring a concept: user/retire.md
+      - Importing and exporting: user/exchange.md
       - Your account: user/account.md
   - Administration:
       - Installing: admin/install.md

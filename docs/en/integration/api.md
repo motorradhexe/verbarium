@@ -53,6 +53,30 @@ The review queue of the signed-in reviewer:
 curl -b cookies.txt 'https://terms.example.org/api/terms/review-queue?scope=open'
 ```
 
+Check a text for forbidden and deprecated designations:
+
+```bash
+curl -b cookies.txt -H 'Content-Type: application/json' \
+  -d '{"language": "de", "text": "Der Malgrad ist zu fein."}' \
+  https://terms.example.org/api/check
+```
+
+Approved entries as CSV, with the same filters as `/api/concepts`:
+
+```bash
+curl -b cookies.txt -o terms.csv \
+  'https://terms.example.org/api/export/csv?layout=designations'
+```
+
+Import CSV (*editor* role). Without `"dry_run": false` it only reports what
+would happen:
+
+```bash
+jq -Rs '{content: ., default_language: "de", dry_run: true}' terms.csv |
+  curl -b cookies.txt -H 'Content-Type: application/json' -d @- \
+  https://terms.example.org/api/import/csv
+```
+
 ## Things to know
 
 - **Paging.** `GET /api/concepts` returns up to 50 concepts per call
@@ -62,6 +86,8 @@ curl -b cookies.txt 'https://terms.example.org/api/terms/review-queue?scope=open
   overwriting.
 - **Unapproved content.** Lists include entries in every status. Filter by
   `status=approved` when only binding terms are wanted.
+- **Findings.** `start` and `end` of the text check count Unicode characters.
+  JavaScript, Java, and C# count emoji twice and have to convert.
 - **Errors** are JSON with a `detail` field, in English.
 - **Health.** `GET /health` (no `/api` prefix, no sign-in) for monitoring.
   It answers `503` when the database cannot be reached.

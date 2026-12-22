@@ -181,9 +181,20 @@ Updates and transitions carry the version they were based on and are refused wit
 entity has moved on (D4). SQLAlchemy's `version_id_col` alone does not cover
 this: each request loads the row fresh, so it always sees the current version.
 
-**Not covered yet:** rate limiting on login. Argon2 makes each attempt
-expensive, which slows guessing considerably, but nothing stops an attacker
-from trying indefinitely.
+An import is the one way in that sets a status directly. It checks the role
+and the required definition itself, in `app/services/csv_import.py` (D11).
+
+## Search, terminology check, CSV
+
+| Piece | Where |
+|---|---|
+| Normalising, word stems, spelling variants | `app/core/text.py` |
+| Terminology check | `app/services/check.py` |
+| CSV vocabulary: columns, aliases, escaping | `app/services/csv_format.py` |
+| Export, import | `app/services/csv_export.py`, `csv_import.py` |
+
+Export and term list share their filters (`concept_filters` in
+`app/api/routes/concepts.py`), so both always select the same concepts.
 
 ## Frontend
 
@@ -201,11 +212,14 @@ frontend/
 │   │   └── index.tsx    Provider, language detection
 │   ├── components/      Layout, badges, loading and error states; DesignationList,
 │   │                    Assignment (claim/release), DuplicateHint, LanguageSelect,
-│   │                    ConceptControls (domain editor, retire dialog)
+│   │                    ConceptControls (domain editor, retire dialog),
+│   │                    UnsavedGuard, SessionExpired
+│   ├── unsaved.ts       Which forms hold unsaved text
 │   ├── workspace/       useWorkspace (configured languages, loaded once),
 │   │                    language helpers, localised admin conflicts
 │   └── pages/           Setup, Login, TermList, NewConcept, ConceptDetail,
-│                        EntryEditor, ReviewQueue, Admin, Account;
+│                        EntryEditor, ReviewQueue, CheckText, ImportCsv,
+│                        Admin, Account;
 │                        designations.ts holds the designation validation
 │                        shared by both editors
 ├── index.html

@@ -17,8 +17,10 @@ optionale Ergänzung mit eigenem API-Schlüssel geplant – siehe
 | Du willst … | Lies |
 |---|---|
 | Terme nachschlagen | [Terme finden](user/find.md) |
+| einen Text auf falsche Benennungen prüfen | [Text prüfen](user/check.md) |
 | Terme vorschlagen oder pflegen | [Anlegen und bearbeiten](user/create.md), dann [Der Prüfablauf](user/workflow.md) |
 | prüfen und freigeben | [Prüfen](user/review.md) |
+| ein vorhandenes Glossar übernehmen oder Terme weitergeben | [Importieren und exportieren](user/exchange.md) |
 | eine Instanz betreiben | [Installation](admin/install.md) und [Ersteinrichtung](admin/first-run.md) |
 | ein anderes Werkzeug anbinden | [REST-API](integration/api.md) |
 

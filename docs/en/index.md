@@ -15,8 +15,10 @@ optional addition with your own API key — see [AI and TAG](integration/tag.md)
 | You want to … | Read |
 |---|---|
 | look up terms | [Finding terms](user/find.md) |
+| check a text for wrong designations | [Checking a text](user/check.md) |
 | propose or maintain terms | [Creating and editing](user/create.md), then [The review workflow](user/workflow.md) |
 | review and approve | [Reviewing](user/review.md) |
+| bring in an existing glossary, or pass terms on | [Importing and exporting](user/exchange.md) |
 | run an instance | [Installing](admin/install.md) and [First run](admin/first-run.md) |
 | connect another tool | [REST API](integration/api.md) |
 

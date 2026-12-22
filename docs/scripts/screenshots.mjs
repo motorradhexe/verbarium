@@ -242,6 +242,41 @@ for (const { lang, locale } of LANGS) {
   await dialog.getByRole('button', { name: t('Auswählen', 'Choose') }).first().click()
   await dialog.screenshot({ path: OUT(lang) + 'retire-successor.png' })
   await dialog.getByRole('button', { name: t('Abbrechen', 'Cancel') }).click()
+  await editor.goto(`${BASE}/check`)
+  await editor.locator('select.select--language option[value=de]').waitFor({ state: 'attached' })
+  await editor.locator('select.select--language').selectOption(lang)
+  await editor
+    .locator('textarea')
+    .fill(
+      t(
+        'Stellen Sie den Malgrad feiner, wenn der Expresso zu schnell durchläuft.',
+        'Choose a finer grind size if the expresso runs through too fast.',
+      ),
+    )
+  await editor.locator('main button[type=submit]').click()
+  await editor.locator('mark').first().waitFor()
+  await editor.shoot('check')
+
+  // An import up to the preview; nothing is saved.
+  await editor.goto(`${BASE}/import`)
+  await editor.locator('input[type=file]').setInputFiles({
+    name: t('glossar.csv', 'glossary.csv'),
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      t(
+        'Deutsch;Definition DE;Verboten DE;Englisch;Domäne\n' +
+          'Tamper;Stempel zum Andrücken des Kaffeemehls.;Temper;tamper;Zubereitung\n' +
+          'Bezug;Vorgang, bei dem der Kaffee in die Tasse läuft.;;shot;Zubereitung\n' +
+          'Mahlgrad;;;;\n',
+        'English,Definition EN,Forbidden EN,German,Domain\n' +
+          'tamper,Tool for pressing down ground coffee.,temper,Tamper,Zubereitung\n' +
+          'shot,A single extraction of espresso.,,Bezug,Zubereitung\n' +
+          'grind size,,,,\n',
+      ),
+    ),
+  })
+  await editor.locator('.outcome').waitFor()
+  await editor.shoot('import', { fullPage: true })
   await editor.context().close()
 
   // Administration: accounts and workspace, then a language that is in use.
