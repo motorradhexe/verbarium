@@ -96,7 +96,7 @@ services:
     restart: unless-stopped
 
   db:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     profiles: ["postgres"]
     environment:
       POSTGRES_USER: ${VERBARIUM_POSTGRES_USER:-verbarium}
