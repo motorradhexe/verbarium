@@ -31,10 +31,14 @@ def _create_engine() -> Engine:
         # SQLite ignores foreign keys unless asked, per connection. Without
         # this, ON DELETE RESTRICT and CASCADE are silently no-ops and the two
         # backends behave differently.
+        #
+        # Write-ahead logging lets readers carry on while a write is under
+        # way. It is a property of the file, so repeating it is free.
         @event.listens_for(engine, "connect")
-        def _enable_foreign_keys(dbapi_connection, _connection_record):  # type: ignore[no-untyped-def]
+        def _configure_sqlite(dbapi_connection, _connection_record):  # type: ignore[no-untyped-def]
             cursor = dbapi_connection.cursor()
             cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.execute("PRAGMA journal_mode=WAL")
             cursor.close()
 
     return engine

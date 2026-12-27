@@ -158,6 +158,14 @@ export interface SimilarDesignation {
   status: TermStatus
 }
 
+/** One page of the review queue. → D12 */
+export interface ReviewQueuePage {
+  items: TermEntry[]
+  total: number
+  limit: number
+  offset: number
+}
+
 export type QueueScope = 'open' | 'mine' | 'all'
 
 /** A configured content language, in term-list column order. → D14 */

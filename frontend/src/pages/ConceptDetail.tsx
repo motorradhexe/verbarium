@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 
 import { ApiError, api } from '../api/client'
@@ -307,10 +307,16 @@ function EntryPanel({ entry, onChanged }: { entry: TermEntry; onChanged: () => v
   )
 }
 
+/** One page per concept: following a link to another concept starts afresh,
+ *  with none of the previous one's open forms. */
 export function ConceptDetail() {
+  const { id } = useParams<{ id: string }>()
+  return id ? <ConceptPage key={id} id={id} /> : null
+}
+
+function ConceptPage({ id }: { id: string }) {
   const { t, locale } = useI18n()
   const { can } = useSession()
-  const { id } = useParams<{ id: string }>()
   const [concept, setConcept] = useState<Concept | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [loading, setLoading] = useState(true)
@@ -321,22 +327,28 @@ export function ConceptDetail() {
   // showing its id.
   const [successor, setSuccessor] = useState<Concept | null>(null)
 
+  // Only the latest answer counts; reloads after two quick steps may
+  // overtake each other.
+  const latest = useRef(0)
+
+  // `loading` is only about the first load. After a step on one entry the
+  // page stays while it refreshes: taking it down would discard what is
+  // being typed into the form of another entry.
   const load = useCallback(async () => {
-    if (!id) return
-    setLoading(true)
+    const request = ++latest.current
     try {
       const loaded = await api.getConcept(id)
+      const next = loaded.superseded_by_id
+        ? await api.getConcept(loaded.superseded_by_id).catch(() => null)
+        : null
+      if (request !== latest.current) return
       setConcept(loaded)
-      setSuccessor(
-        loaded.superseded_by_id
-          ? await api.getConcept(loaded.superseded_by_id).catch(() => null)
-          : null,
-      )
+      setSuccessor(next)
       setError(null)
     } catch (failure) {
-      setError(failure)
+      if (request === latest.current) setError(failure)
     } finally {
-      setLoading(false)
+      if (request === latest.current) setLoading(false)
     }
   }, [id])
 

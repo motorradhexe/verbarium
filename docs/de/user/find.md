@@ -12,11 +12,20 @@ einen Blick zu sehen.
 **Suchen** durchsucht alle Benennungen – bevorzugte, zulässige, veraltete
 und verbotene – und alle Definitionen. Groß- und Kleinschreibung und Akzente
 spielen keine Rolle: *rostgrad* findet *Röstgrad*. Gefunden wird auch, was
-am Wortanfang oder im Wort steht: *grad* findet *Mahlgrad*.
+am Wortanfang oder im Wort steht: *grad* findet *Mahlgrad*. Bei mehreren
+Wörtern muss jedes irgendwo im Eintrag vorkommen; die Reihenfolge ist egal.
 
 Dass auch verbotene Benennungen gefunden werden, ist Absicht: Wer *Malgrad*
 in einem alten Handbuch findet, erfährt so, dass es verboten ist und was
 stattdessen gilt.
+
+## Reihenfolge
+
+Die Liste beginnt mit der letzten Änderung – am Concept oder an einem seiner
+Einträge. Wähle im Tabellenkopf eine Sprache, um alphabetisch nach ihr zu
+sortieren, noch einmal für Z bis A und ein drittes Mal, um zur letzten
+Änderung zurückzukehren. Concepts ohne Eintrag in dieser Sprache stehen am
+Ende.
 
 ## Filter
 
@@ -32,7 +41,7 @@ stattdessen gilt.
 
 ![Sprache fehlt: Concepts ohne englischen Eintrag](../assets/screenshots/gap-filter.png)
 
-Die Filter stehen in der Adresszeile des Browsers. Kopiere die Adresse, um
+Filter und Reihenfolge stehen in der Adresszeile des Browsers. Kopiere die Adresse, um
 jemandem genau diese Ansicht zu schicken, oder lege ein Lesezeichen an.
 
 ## Meine Vorschläge

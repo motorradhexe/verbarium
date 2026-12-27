@@ -11,11 +11,19 @@ status, so gaps and unfinished translations are visible at a glance.
 **Search** looks through every designation — preferred, admitted, deprecated,
 and forbidden — and every definition. It ignores case and accents:
 *rostgrad* finds *Röstgrad*. It matches the beginning and the inside of
-words, so *grad* finds *Mahlgrad*.
+words, so *grad* finds *Mahlgrad*. Of several words, each has to occur
+somewhere in the entry; their order does not matter.
 
 Searching for a forbidden designation is deliberate: someone who finds
 *Malgrad* in an old manual learns that it is forbidden and what to write
 instead.
+
+## Order
+
+The list starts with the latest change, whether to the concept or to one of
+its entries. Select a language in the table heading to sort alphabetically by
+that language, again for Z to A, and a third time to return to the latest
+change. Concepts without an entry in that language come last.
 
 ## Filters
 
@@ -31,7 +39,7 @@ instead.
 
 ![Language missing: concepts without an English entry](../assets/screenshots/gap-filter.png)
 
-Filters are part of the address in your browser. Copy the address to send a
+Filters and order are part of the address in your browser. Copy the address to send a
 colleague exactly this view, or bookmark it.
 
 ## My proposals

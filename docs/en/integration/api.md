@@ -55,8 +55,12 @@ curl -b cookies.txt 'https://terms.example.org/api/terms/review-queue?scope=open
 
 ## Things to know
 
-- **Paging.** `GET /api/concepts` returns up to 50 concepts per call
-  by default (`limit`, up to 200) together with the `total`; page with `offset`.
+- **Paging.** `GET /api/concepts` and `GET /api/terms/review-queue` return up
+  to 50 `items` per call by default (`limit`, up to 200) together with the
+  `total`; page with `offset`.
+- **Order.** `GET /api/concepts` starts with the latest change. For
+  alphabetical order, use `sort=term` with `sort_language=de`; `order=asc` or
+  `order=desc` sets the direction.
 - **Concurrent edits.** Updates and workflow steps carry the `version` the client last read. If
   the record changed in between, the API answers `409 Conflict` instead of
   overwriting.

@@ -33,6 +33,10 @@ export function EntryEditor({ entry, conceptId, existingLanguages = [], onCancel
   const { t } = useI18n()
   const { can } = useSession()
   const [languageCode, setLanguageCode] = useState(entry?.language_code ?? '')
+  // The version the form was filled from. The page can refresh underneath an
+  // open form; saving with the refreshed version would overwrite someone
+  // else's change unseen. → D4
+  const [version] = useState(entry?.version)
   const workspace = useWorkspace()
   const [designations, setDesignations] = useState<DesignationFields[]>(() =>
     entry ? fromStored(entry.designations) : [emptyDesignation('preferred')],
@@ -65,9 +69,9 @@ export function EntryEditor({ entry, conceptId, existingLanguages = [], onCancel
     }
 
     try {
-      if (entry) {
+      if (entry && version !== undefined) {
         // The version travels along so a stale edit is refused. → D4
-        await api.updateTerm(entry.id, entry.version, fields)
+        await api.updateTerm(entry.id, version, fields)
       } else if (conceptId) {
         await api.addTerm(conceptId, { language_code: languageCode.trim().toLowerCase(), ...fields })
       }

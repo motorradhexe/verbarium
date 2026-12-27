@@ -17,7 +17,7 @@ from app.models.user import User
 
 #: Fields whose changes are not worth a history row. `search_text` is derived,
 #: `version` and `updated_at` are bookkeeping.
-IGNORED_FIELDS = frozenset({"search_text", "version", "updated_at", "id"})
+IGNORED_FIELDS = frozenset({"search_text", "term_sort", "version", "updated_at", "id"})
 
 
 class StaleVersion(Exception):

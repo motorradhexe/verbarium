@@ -79,6 +79,11 @@ class TermEntryCreate(BaseModel):
     notes: str | None = None
     origin: EntryOrigin = EntryOrigin.MANUAL
 
+    @field_validator("language_code")
+    @classmethod
+    def _lowercase(cls, value: str) -> str:
+        return value.lower()
+
     @field_validator("designations")
     @classmethod
     def _designations(cls, value: list[DesignationIn]) -> list[DesignationIn]:
@@ -134,6 +139,13 @@ class TermEntryRead(BaseModel):
     created_at: UtcDatetime
     updated_at: UtcDatetime
     version: int
+
+
+class ReviewQueuePage(BaseModel):
+    items: list[TermEntryRead]
+    total: int
+    limit: int
+    offset: int
 
 
 class TransitionRequest(BaseModel):

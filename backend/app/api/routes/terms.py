@@ -14,6 +14,7 @@ from app.schemas.term import (
     AssignRequest,
     ChangeHistoryRead,
     ReviewCommentRead,
+    ReviewQueuePage,
     SimilarDesignation,
     TermEntryRead,
     TermEntryUpdate,
@@ -80,7 +81,7 @@ def similar_terms(
 
 @router.get(
     "/review-queue",
-    response_model=list[TermEntryRead],
+    response_model=ReviewQueuePage,
     summary="What the signed-in user's role can review now",
     dependencies=[CanReview],
 )
@@ -88,9 +89,17 @@ def review_queue(
     db: DbSession,
     user: CurrentUser,
     scope: term_service.QueueScope = term_service.QueueScope.OPEN,
-) -> list[TermEntryRead]:
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> ReviewQueuePage:
     """Defaults to unclaimed work plus the caller's own, oldest first. → D2, D12"""
-    return [present_term(entry, user) for entry in term_service.review_queue(db, user, scope)]
+    entries, total = term_service.review_queue(db, user, scope, limit=limit, offset=offset)
+    return ReviewQueuePage(
+        items=[present_term(entry, user) for entry in entries],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.get("/{term_id}", response_model=TermEntryRead, summary="One term entry")

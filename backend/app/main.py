@@ -1,5 +1,8 @@
 """Verbarium backend — application entrypoint."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -8,6 +11,15 @@ from sqlalchemy.orm.exc import StaleDataError
 from app.api.router import api_router
 from app.api.routes import health
 from app.core.config import get_settings
+from app.db.session import engine
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Close the database connections on the way out. SQLite then writes its
+    write-ahead log back, so a stopped instance is a single file again."""
+    yield
+    engine.dispose()
 
 
 def create_app() -> FastAPI:
@@ -19,6 +31,7 @@ def create_app() -> FastAPI:
         summary="Terminology Management for People Who Care About Words",
         docs_url="/docs",
         openapi_url="/openapi.json",
+        lifespan=_lifespan,
     )
 
     app.add_middleware(

@@ -3,7 +3,7 @@
 import uuid
 from enum import StrEnum
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.text import build_search_text, normalise
@@ -46,6 +46,7 @@ def _refresh_derived(entry: TermEntry) -> None:
     entry.term = next(
         item.text for item in entry.designations if item.usage_status is UsageStatus.PREFERRED
     )
+    entry.term_sort = normalise(entry.term)
     entry.search_text = build_search_text(
         [item.text for item in entry.designations], entry.definition
     )
@@ -308,11 +309,14 @@ class QueueScope(StrEnum):
     ALL = "all"
 
 
-def review_queue(db: Session, user: User, scope: QueueScope) -> list[TermEntry]:
-    """Entries the user's role can act on now, oldest first. → D12"""
+def review_queue(
+    db: Session, user: User, scope: QueueScope, *, limit: int = 50, offset: int = 0
+) -> tuple[list[TermEntry], int]:
+    """One page of the entries the user's role can act on now, oldest first,
+    plus the total. → D12"""
     statuses = workflow.reviewable_statuses(user.role)
     if not statuses:
-        return []
+        return [], 0
 
     statement = select(TermEntry).where(TermEntry.status.in_(statuses))
     if scope is QueueScope.OPEN:
@@ -322,7 +326,10 @@ def review_queue(db: Session, user: User, scope: QueueScope) -> list[TermEntry]:
     elif scope is QueueScope.MINE:
         statement = statement.where(TermEntry.assignee_id == user.id)
 
-    return list(db.scalars(statement.order_by(TermEntry.updated_at.asc()).limit(200)))
+    total = db.scalar(select(func.count()).select_from(statement.subquery())) or 0
+    # The id breaks ties, so no entry slips between two pages.
+    page = statement.order_by(TermEntry.updated_at.asc(), TermEntry.id).limit(limit).offset(offset)
+    return list(db.scalars(page)), total
 
 
 #: Below this, "similar" matches almost everything.
@@ -358,7 +365,7 @@ def find_similar(
 
     words = {word for word in needle.split() if len(word) >= SIMILAR_MIN_LENGTH} or {needle}
     statement = select(TermEntry).where(
-        or_(*(TermEntry.search_text.like(f"%{word}%") for word in words))
+        or_(*(TermEntry.search_text.contains(word, autoescape=True) for word in words))
     )
     if language:
         statement = statement.where(TermEntry.language_code == language.lower())

@@ -15,6 +15,15 @@ def normalise(value: str) -> str:
     return "".join(character for character in decomposed if not unicodedata.combining(character))
 
 
+def search_words(query: str) -> list[str]:
+    """The words of a query, normalised like the text they are looked up in.
+
+    Empty for a blank query. Callers match each word on its own, so neither
+    word order nor stray blanks matter.
+    """
+    return normalise(query).split()
+
+
 def build_search_text(*parts: str | list[str] | None) -> str:
     """The haystack for one term entry.
 

@@ -297,7 +297,7 @@ jobs:
           $COMPOSE cp backend:/app/data/backup.db verbarium-backup.db
           $COMPOSE stop backend
           $COMPOSE cp verbarium-backup.db backend:/app/data/verbarium.db
-          $COMPOSE run --rm --no-deps --user root backend chown verbarium:verbarium /app/data/verbarium.db
+          $COMPOSE run --rm --no-deps --user root backend sh -c "rm -f /app/data/verbarium.db-wal /app/data/verbarium.db-shm && chown verbarium:verbarium /app/data/verbarium.db"
           $COMPOSE start backend
           for _ in $(seq 1 30); do
             curl -fsS http://localhost:8080/health -o /dev/null && break

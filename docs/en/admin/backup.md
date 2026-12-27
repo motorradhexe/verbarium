@@ -41,13 +41,15 @@ Restore:
 ```bash
 vb stop backend
 vb cp verbarium-2026-12-11.db backend:/app/data/verbarium.db
-vb run --rm --no-deps --user root backend chown verbarium:verbarium /app/data/verbarium.db
+vb run --rm --no-deps --user root backend sh -c "rm -f /app/data/verbarium.db-wal /app/data/verbarium.db-shm && chown verbarium:verbarium /app/data/verbarium.db"
 vb start backend
 ```
 
 `docker cp` creates the file as `root`. The backend runs as the user
 `verbarium` and, without the `chown` step, could only read it: sign-ins and
-edits would fail.
+edits would fail. The same step removes `verbarium.db-wal` and
+`verbarium.db-shm`, SQLite's working files. They belong to the database you
+are replacing; left in place, they could damage the restored one.
 
 ## Recommendations
 

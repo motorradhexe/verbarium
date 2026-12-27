@@ -14,6 +14,7 @@ import type {
   QueueScope,
   Role,
   ReviewComment,
+  ReviewQueuePage,
   SimilarDesignation,
   TermEntry,
   TransitionAction,
@@ -131,6 +132,9 @@ export interface ConceptFilters {
   date_field?: string
   date_from?: string
   date_to?: string
+  sort?: string
+  sort_language?: string
+  order?: string
   limit?: number
   offset?: number
 }
@@ -213,8 +217,8 @@ export const api = {
       body: JSON.stringify({ assignee_id: assigneeId }),
     }),
   /** What the signed-in role can review now. → D12 */
-  reviewQueue: (scope: QueueScope) =>
-    request<TermEntry[]>(`/terms/review-queue${query({ scope })}`),
+  reviewQueue: (scope: QueueScope, limit: number, offset: number) =>
+    request<ReviewQueuePage>(`/terms/review-queue${query({ scope, limit, offset })}`),
   /** The duplicate hint. → D12 */
   similarTerms: (text: string, language?: string, excludeTermId?: string) =>
     request<SimilarDesignation[]>(
