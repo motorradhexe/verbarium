@@ -25,7 +25,7 @@ def submitted(client: TestClient, as_role, term: str) -> str:
 def queue(client: TestClient, **params) -> list[str]:
     response = client.get("/api/terms/review-queue", params=params)
     assert response.status_code == 200, response.text
-    return [entry["term"] for entry in response.json()]
+    return [entry["term"] for entry in response.json()["items"]]
 
 
 class TestReviewQueue:
@@ -67,6 +67,19 @@ class TestReviewQueue:
         assert set(queue(client)) == {"Espresso", "Ristretto"}
         assert queue(client, scope="mine") == ["Espresso"]
         assert set(queue(client, scope="all")) == {"Espresso", "Crema", "Ristretto"}
+
+
+    def test_it_comes_in_pages_with_a_total(self, client: TestClient, as_role, languages):
+        """A cut-off queue has to say so, or the rest is never reviewed."""
+        for term in ("Espresso", "Crema", "Ristretto"):
+            submitted(client, as_role, term)
+        as_role(Role.REVIEWER)
+
+        first = client.get("/api/terms/review-queue", params={"limit": 2}).json()
+
+        assert (first["total"], first["limit"], first["offset"]) == (3, 2, 0)
+        assert [entry["term"] for entry in first["items"]] == ["Espresso", "Crema"]
+        assert queue(client, limit=2, offset=2) == ["Ristretto"]
 
 
 class TestDuplicateHint:
@@ -114,6 +127,13 @@ class TestDuplicateHint:
         term_id = create(client, "Espresso")
 
         assert self.similar(client, "Espresso", exclude_term_id=term_id) == []
+
+    def test_an_underscore_is_not_a_wildcard(self, client: TestClient, as_role, languages):
+        as_role(Role.EDITOR)
+        create(client, "max_users")
+        create(client, "maxXusers")
+
+        assert self.similar(client, "max_users") == ["max_users"]
 
     def test_a_viewer_may_ask(self, client: TestClient, as_role, languages):
         as_role(Role.EDITOR)

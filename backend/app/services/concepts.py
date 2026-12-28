@@ -5,16 +5,17 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, case, collate, func, or_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, aliased, selectinload
 
-from app.core.text import normalise
+from app.core.text import search_words
 from app.db.base import utcnow
 from app.models.concept import Concept, Domain, concept_domains
 from app.models.enums import ConceptLifecycle, HistoryEntityType, TermStatus
 from app.models.term import TermEntry
 from app.models.user import User
+from app.models.workspace import Language
 from app.schemas.concept import ConceptCreate, ConceptUpdate
 from app.services import history, terms
 
@@ -28,12 +29,28 @@ class DateField(StrEnum):
     CREATED = "created"
 
 
+class SortField(StrEnum):
+    """What the term list is ordered by. → D12"""
+
+    CHANGED = "changed"
+    TERM = "term"
+
+
+class SortOrder(StrEnum):
+    ASC = "asc"
+    DESC = "desc"
+
+
 class UnknownDomain(Exception):
     pass
 
 
 class UnknownSuccessor(Exception):
     pass
+
+
+class SuccessorCycle(Exception):
+    """The successor leads back to the concept being retired. → D7"""
 
 
 class SuccessorMustDiffer(Exception):
@@ -64,6 +81,12 @@ class ConceptFilters:
     #: Inclusive whole days, UTC.
     date_from: date | None = None
     date_to: date | None = None
+    sort: SortField = SortField.CHANGED
+    #: The language whose terms `SortField.TERM` compares; the workspace's
+    #: first language if not given.
+    sort_language: str | None = None
+    #: Newest first or A to Z if not given.
+    order: SortOrder | None = None
     limit: int = 50
     offset: int = 0
 
@@ -159,6 +182,19 @@ def update_concept(db: Session, concept: Concept, request: ConceptUpdate, user: 
     return concept
 
 
+def _leads_to(db: Session, start: Concept, target_id: uuid.UUID) -> bool:
+    """Whether following successors from `start` arrives at `target_id`."""
+    seen: set[uuid.UUID] = set()
+    current: Concept | None = start
+    while current is not None and current.id not in seen:
+        if current.id == target_id:
+            return True
+        seen.add(current.id)
+        next_id = current.superseded_by_id
+        current = db.get(Concept, next_id) if next_id is not None else None
+    return False
+
+
 def deprecate(
     db: Session, concept: Concept, successor_id: uuid.UUID | None, user: User
 ) -> Concept:
@@ -171,8 +207,13 @@ def deprecate(
     if successor_id is not None:
         if successor_id == concept.id:
             raise SuccessorMustDiffer
-        if db.get(Concept, successor_id) is None:
+        successor = db.get(Concept, successor_id)
+        if successor is None:
             raise UnknownSuccessor(str(successor_id))
+        # Readers follow successors to the term that is valid now; a circle
+        # would never get them there.
+        if _leads_to(db, successor, concept.id):
+            raise SuccessorCycle
 
     before = history.snapshot(concept, TRACKED_FIELDS)
     concept.lifecycle = ConceptLifecycle.DEPRECATED
@@ -293,9 +334,13 @@ def _apply_filters(statement, filters: ConceptFilters):
     if filters.created_by_id is not None:
         entry_conditions.append(TermEntry.created_by_id == filters.created_by_id)
     if filters.query:
-        # Both sides normalised, so `Grosse` finds `Große`. → D16
-        pattern = f"%{normalise(filters.query)}%"
-        entry_conditions.append(TermEntry.search_text.like(pattern))
+        # Both sides normalised, so `Grosse` finds `Große`. Every word has to
+        # occur, in any order. `autoescape`, because `_` and `%` in a query
+        # are characters to find, not wildcards. → D16
+        entry_conditions.extend(
+            TermEntry.search_text.contains(word, autoescape=True)
+            for word in search_words(filters.query)
+        )
 
     if entry_conditions:
         statement = statement.where(Concept.term_entries.any(and_(*entry_conditions)))
@@ -312,14 +357,49 @@ def _apply_filters(statement, filters: ConceptFilters):
     return statement
 
 
+def _apply_sort(db: Session, statement, filters: ConceptFilters):
+    """Order the list. The id comes last, so that rows with equal keys keep
+    their place from one page to the next."""
+    if filters.sort is SortField.TERM:
+        language = filters.sort_language or db.scalar(
+            select(Language.code).order_by(Language.position).limit(1)
+        )
+        entry = aliased(TermEntry)
+        # At most one entry per language, so the join adds no rows.
+        statement = statement.outerjoin(
+            entry,
+            and_(entry.concept_id == Concept.id, entry.language_code == (language or "").lower()),
+        )
+        key = entry.term_sort
+        if db.get_bind().dialect.name == "postgresql":
+            # Compare plain code points, as SQLite does. The key is already
+            # normalised; a locale would order it differently per server.
+            key = collate(key, "C")
+        descending = filters.order is SortOrder.DESC
+        # Gaps go last in either direction: there is nothing to compare.
+        missing_last = case((entry.id.is_(None), 1), else_=0)
+        return statement.order_by(missing_last, key.desc() if descending else key.asc(), Concept.id)
+
+    # A change to an entry is a change to the concept, as for the date
+    # filter. → D13
+    entry_changed = (
+        select(func.max(TermEntry.updated_at))
+        .where(TermEntry.concept_id == Concept.id)
+        .correlate(Concept)
+        .scalar_subquery()
+    )
+    changed = case((entry_changed > Concept.updated_at, entry_changed), else_=Concept.updated_at)
+    ascending = filters.order is SortOrder.ASC
+    return statement.order_by(changed.asc() if ascending else changed.desc(), Concept.id)
+
+
 def list_concepts(db: Session, filters: ConceptFilters) -> tuple[list[Concept], int]:
     """One page of the term list, plus the total for the pager."""
     total = db.scalar(_apply_filters(select(func.count(Concept.id)), filters)) or 0
 
     statement = _apply_filters(select(Concept), filters)
     statement = (
-        _with_relations(statement)
-        .order_by(Concept.updated_at.desc())
+        _with_relations(_apply_sort(db, statement, filters))
         .limit(filters.limit)
         .offset(filters.offset)
     )

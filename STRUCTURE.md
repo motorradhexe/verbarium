@@ -117,6 +117,7 @@ Both backends are first-class, which shapes the schema:
 | UUIDs | `sa.Uuid` | Native `uuid` on PostgreSQL, 32-character hex on SQLite |
 | Timestamps | Python-side defaults | The two disagree on what `CURRENT_TIMESTAMP` returns |
 | Constraint names | Explicit naming convention | SQLite rewrites tables to migrate, and cannot address anonymous constraints |
+| SQLite journal | `PRAGMA journal_mode=WAL` | Reads carry on while a write is under way |
 | Foreign keys | `PRAGMA foreign_keys=ON` per SQLite connection | Otherwise SQLite ignores them entirely and the backends diverge |
 
 Tests run against whichever backend is configured. On PostgreSQL they use a

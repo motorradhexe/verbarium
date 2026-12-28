@@ -227,3 +227,18 @@ class TestDesignationMigration:
         assert result.returncode != 0
         assert "blank preferred term" in result.stderr
         assert str(uuid.UUID(entry)) in result.stderr
+
+
+def test_existing_entries_get_a_sort_key(tmp_path):
+    database = tmp_path / "data.db"
+    helper = TestDesignationMigration()
+    run_alembic("upgrade", helper.BEFORE, database=database)
+    helper._seed(database, term="Äußere Größe")
+
+    run_alembic("upgrade", "head", database=database)
+
+    engine = create_engine(f"sqlite+pysqlite:///{database}")
+    with engine.connect() as connection:
+        key = connection.execute(text("SELECT term_sort FROM term_entries")).scalar()
+    engine.dispose()
+    assert key == "aussere grosse"

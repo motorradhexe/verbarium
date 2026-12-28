@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
 import { api, type ConceptFilters } from '../api/client'
@@ -6,10 +6,12 @@ import type { ConceptPage, Domain, TermStatus } from '../api/types'
 import { useSession } from '../auth/SessionContext'
 import { ErrorMessage, Loading } from '../components/Feedback'
 import { LanguageSelect } from '../components/LanguageSelect'
+import { Pager } from '../components/Pager'
 import { LifecycleBadge, StatusBadge } from '../components/StatusBadge'
 import { useI18n } from '../i18n'
 import { columnCodes } from '../workspace/languages'
 import { useWorkspace } from '../workspace/useWorkspace'
+import { columnDirection, nextSort, SORT_PARAMS } from './sorting'
 
 const PAGE_SIZE = 25
 const STATUSES: TermStatus[] = ['draft', 'proposed', 'in_review', 'approved', 'rejected']
@@ -28,6 +30,9 @@ function filtersFromParams(params: URLSearchParams): ConceptFilters {
     date_field: params.get('date_field') ?? undefined,
     date_from: params.get('date_from') ?? undefined,
     date_to: params.get('date_to') ?? undefined,
+    sort: params.get('sort') ?? undefined,
+    sort_language: params.get('sort_language') ?? undefined,
+    order: params.get('order') ?? undefined,
     limit: PAGE_SIZE,
     offset: Number(params.get('offset') ?? 0),
   }
@@ -73,15 +78,21 @@ export function TermList() {
     api.listDomains().then(setDomains).catch(() => setDomains([]))
   }, [])
 
+  // Only the latest request may fill the table; a slower answer to an
+  // earlier search is dropped.
+  const latest = useRef(0)
+
   const load = useCallback(async () => {
+    const request = ++latest.current
     setLoading(true)
     setError(null)
     try {
-      setPage(await api.listConcepts(filters))
+      const result = await api.listConcepts(filters)
+      if (request === latest.current) setPage(result)
     } catch (failure) {
-      setError(failure)
+      if (request === latest.current) setError(failure)
     } finally {
-      setLoading(false)
+      if (request === latest.current) setLoading(false)
     }
   }, [filters])
 
@@ -102,7 +113,8 @@ export function TermList() {
     setParams(next)
   }
 
-  const hasFilters = [...params.keys()].some((key) => key !== 'offset')
+  const notFilters: string[] = ['offset', ...SORT_PARAMS]
+  const hasFilters = [...params.keys()].some((key) => !notFilters.includes(key))
   const total = page?.total ?? 0
   const mine = user !== null && filters.created_by_id === user.id
 
@@ -239,7 +251,8 @@ export function TermList() {
             className="button button--quiet"
             onClick={() => {
               setSearchDraft('')
-              setParams({})
+              // The order is not a filter, so it stays.
+              setParams([...params].filter(([key]) => (SORT_PARAMS as readonly string[]).includes(key)))
             }}
           >
             {t.list.clearFilters}
@@ -259,6 +272,7 @@ export function TermList() {
         <>
           <p className="muted small">
             {total} {t.list.resultCount}
+            {params.get('sort') !== 'term' && ` · ${t.list.sortedByChange}`}
           </p>
 
           <div className="table-scroll">
@@ -266,9 +280,24 @@ export function TermList() {
               <thead>
                 <tr>
                   <th>{t.list.status}</th>
-                  {columns.map((code) => (
-                    <th key={code}>{code.toUpperCase()}</th>
-                  ))}
+                  {columns.map((code) => {
+                    const direction = columnDirection(params, code)
+                    return (
+                      <th key={code} aria-sort={direction ?? undefined}>
+                        <button
+                          type="button"
+                          className="sort"
+                          title={t.list.sortHint}
+                          onClick={() => update(nextSort(params, code))}
+                        >
+                          {code.toUpperCase()}
+                          <span aria-hidden="true" className="sort__mark">
+                            {direction === 'ascending' ? '▲' : direction === 'descending' ? '▼' : '↕'}
+                          </span>
+                        </button>
+                      </th>
+                    )
+                  })}
                   <th>{t.list.domains}</th>
                 </tr>
               </thead>
@@ -308,27 +337,12 @@ export function TermList() {
             </table>
           </div>
 
-          <div className="row row--spread">
-            <button
-              type="button"
-              className="button button--quiet"
-              disabled={offset === 0}
-              onClick={() => update({ offset: String(Math.max(0, offset - PAGE_SIZE)) })}
-            >
-              {t.list.previous}
-            </button>
-            <span className="muted small">
-              {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} {t.common.of} {total}
-            </span>
-            <button
-              type="button"
-              className="button button--quiet"
-              disabled={offset + PAGE_SIZE >= total}
-              onClick={() => update({ offset: String(offset + PAGE_SIZE) })}
-            >
-              {t.list.next}
-            </button>
-          </div>
+          <Pager
+            offset={offset}
+            pageSize={PAGE_SIZE}
+            total={total}
+            onChange={(next) => update({ offset: String(next) })}
+          />
         </>
       )}
     </div>

@@ -80,6 +80,11 @@ class TermEntry(Base):
     #: backends. → D16
     search_text: Mapped[str] = mapped_column(Text, default="", server_default="")
 
+    #: `term` normalised like `search_text`, so that alphabetical order
+    #: ignores case and diacritics — and is the same on both backends, whose
+    #: own collations differ. → D12
+    term_sort: Mapped[str] = mapped_column(Text, default="", server_default="")
+
     status: Mapped[TermStatus] = mapped_column(
         enum_column(TermStatus, "term_status"), default=TermStatus.DRAFT
     )

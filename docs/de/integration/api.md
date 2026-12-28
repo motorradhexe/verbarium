@@ -58,9 +58,12 @@ curl -b cookies.txt 'https://terms.example.org/api/terms/review-queue?scope=open
 
 ## Gut zu wissen
 
-- **Blättern.** `GET /api/concepts` liefert standardmäßig bis zu 50 Concepts
-  je Aufruf (`limit`, höchstens 200) und die Gesamtzahl `total`; weiter
-  geht es mit `offset`.
+- **Blättern.** `GET /api/concepts` und `GET /api/terms/review-queue` liefern
+  standardmäßig bis zu 50 `items` je Aufruf (`limit`, höchstens 200) und die
+  Gesamtzahl `total`; weiter geht es mit `offset`.
+- **Reihenfolge.** `GET /api/concepts` beginnt mit der letzten Änderung.
+  Alphabetisch sortiert `sort=term` mit `sort_language=de`; `order=asc` oder
+  `order=desc` legt die Richtung fest.
 - **Gleichzeitige Änderungen.** Änderungen und Workflow-Schritte schicken die `version` mit, die
   der Client zuletzt gelesen hat. Hat sich der Datensatz inzwischen
   geändert, antwortet die API mit `409 Conflict`, statt zu überschreiben.

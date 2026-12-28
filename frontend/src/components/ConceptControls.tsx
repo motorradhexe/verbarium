@@ -23,6 +23,8 @@ export function DomainEditor({
 }) {
   const { t } = useI18n()
   const [domains, setDomains] = useState<Domain[]>([])
+  // As in the entry editor: the version these ticks started from. → D4
+  const [version] = useState(concept.version)
   const [chosen, setChosen] = useState(() => new Set(concept.domains.map((domain) => domain.id)))
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
@@ -44,7 +46,7 @@ export function DomainEditor({
     event.preventDefault()
     setBusy(true)
     try {
-      await api.updateConcept(concept.id, concept.version, [...chosen])
+      await api.updateConcept(concept.id, version, [...chosen])
       onSaved()
     } catch (failure) {
       setError(failure)

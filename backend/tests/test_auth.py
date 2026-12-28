@@ -9,12 +9,12 @@ from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.security import hash_password, hash_session_token, verify_password
-from app.db.base import utcnow
+from app.db.base import ensure_utc, utcnow
 from app.models import User, UserSession
 from app.models.enums import Role
 from tests.conftest import ADMIN_PASSWORD, USER_PASSWORD, sign_in
@@ -176,6 +176,53 @@ class TestSessions:
 
         assert client.get("/api/auth/me").status_code == 401
         assert db.scalars(select(UserSession)).all() == []
+
+    def _last_seen(self, db: Session):
+        db.expire_all()
+        return ensure_utc(db.scalars(select(UserSession)).one().last_seen_at)
+
+    def _seen_an_hour_ago(self, db: Session) -> None:
+        db.scalars(select(UserSession)).one().last_seen_at = utcnow() - timedelta(hours=1)
+        db.commit()
+
+    def test_reading_does_not_write_every_time(
+        self, client: TestClient, db: Session, admin: User
+    ):
+        sign_in(client, admin.email, ADMIN_PASSWORD)
+        before = self._last_seen(db)
+
+        client.get("/api/auth/me")
+
+        assert self._last_seen(db) == before
+
+    def test_last_seen_moves_on_after_a_while(
+        self, client: TestClient, db: Session, admin: User
+    ):
+        sign_in(client, admin.email, ADMIN_PASSWORD)
+        self._seen_an_hour_ago(db)
+
+        client.get("/api/auth/me")
+
+        assert utcnow() - self._last_seen(db) < timedelta(minutes=1)
+
+    @pytest.mark.skipif(
+        get_settings().db_backend != "sqlite", reason="one writer at a time is SQLite's limit"
+    )
+    def test_reading_works_while_another_write_is_under_way(
+        self, client: TestClient, db: Session, admin: User
+    ):
+        """Even when `last_seen_at` is due."""
+        sign_in(client, admin.email, ADMIN_PASSWORD)
+        self._seen_an_hour_ago(db)
+        db.execute(text("PRAGMA busy_timeout=50"))
+
+        with db.get_bind().connect() as writer:
+            writer.exec_driver_sql("BEGIN IMMEDIATE")
+            response = client.get("/api/auth/me")
+            writer.rollback()
+
+        assert response.status_code == 200
+        assert response.json()["email"] == admin.email
 
     def test_logout_ends_the_session(self, client: TestClient, db: Session, admin: User):
         sign_in(client, admin.email, ADMIN_PASSWORD)

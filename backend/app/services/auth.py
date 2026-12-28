@@ -4,14 +4,19 @@ from datetime import timedelta
 from functools import lru_cache
 
 from sqlalchemy import delete, select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.core import security
 from app.core.config import get_settings
 from app.core.throttle import LoginThrottle
-from app.db.base import utcnow
+from app.db.base import ensure_utc, utcnow
 from app.models.session import UserSession
 from app.models.user import User
+
+#: How stale `last_seen_at` may get. Writing it on every request would turn
+#: each read into a write, and SQLite admits only one writer at a time.
+LAST_SEEN_INTERVAL = timedelta(minutes=5)
 
 
 def normalise_email(email: str) -> str:
@@ -93,10 +98,25 @@ def resolve_session(db: Session, token: str) -> UserSession | None:
         db.commit()
         return None
 
-    session.last_seen_at = utcnow()
-    db.commit()
+    _touch(db, session)
 
     return session
+
+
+def _touch(db: Session, session: UserSession) -> None:
+    """Note that the session is in use, at most once per interval.
+
+    Bookkeeping only: if the database is busy with another write, the request
+    goes on without it rather than failing.
+    """
+    now = utcnow()
+    if now - ensure_utc(session.last_seen_at) < LAST_SEEN_INTERVAL:
+        return
+    try:
+        session.last_seen_at = now
+        db.commit()
+    except OperationalError:
+        db.rollback()
 
 
 def end_session(db: Session, token: str) -> None:

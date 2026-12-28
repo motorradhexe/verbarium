@@ -57,6 +57,17 @@ DateFieldFilter = Annotated[
 ]
 DateFrom = Annotated[date | None, Query(description="First day of the range, inclusive (UTC)")]
 DateTo = Annotated[date | None, Query(description="Last day of the range, inclusive (UTC)")]
+SortBy = Annotated[
+    concept_service.SortField, Query(description="Order by last change or alphabetically")
+]
+SortLanguage = Annotated[
+    str | None,
+    Query(description="Language compared by `sort=term`; defaults to the workspace's first"),
+]
+Order = Annotated[
+    concept_service.SortOrder | None,
+    Query(description="Defaults to newest first for `changed`, A to Z for `term`"),
+]
 PageLimit = Annotated[int, Query(ge=1, le=200)]
 PageOffset = Annotated[int, Query(ge=0)]
 
@@ -83,6 +94,9 @@ def list_concepts(
     date_field: DateFieldFilter = concept_service.DateField.CHANGED,
     date_from: DateFrom = None,
     date_to: DateTo = None,
+    sort: SortBy = concept_service.SortField.CHANGED,
+    sort_language: SortLanguage = None,
+    order: Order = None,
     limit: PageLimit = 50,
     offset: PageOffset = 0,
 ) -> ConceptPage:
@@ -98,6 +112,9 @@ def list_concepts(
         date_field=date_field,
         date_from=date_from,
         date_to=date_to,
+        sort=sort,
+        sort_language=sort_language,
+        order=order,
         limit=limit,
         offset=offset,
     )
@@ -186,6 +203,11 @@ def deprecate_concept(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="A concept cannot supersede itself",
+        ) from None
+    except concept_service.SuccessorCycle:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="The successor is itself superseded by this concept",
         ) from None
     except concept_service.UnknownSuccessor as unknown:
         raise HTTPException(

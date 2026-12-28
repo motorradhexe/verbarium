@@ -376,6 +376,13 @@ list filtered by `created_by_id`. The duplicate hint is
 both directions; a designation that is only part of a longer word is not
 reported.
 
+**Order and paging (2026-12-27):** the term list sorts by last change,
+counting changes to entries as D13 does, or alphabetically by one language
+(`sort`, `sort_language`, `order`). The alphabetical key is a stored,
+normalised copy of the preferred term (`term_sort`), because the two
+backends' collations differ. The review queue is paged with a total; it used
+to stop at 200 entries without saying so.
+
 ---
 
 ## D13 — Date filter semantics
@@ -473,6 +480,9 @@ wants to debug across two engines.
 
 Search must respect D10 — entries in progress are findable and badged, while
 exports and the published glossary stay approved-only.
+
+**Several words (2026-12-27):** each word of a query has to occur in the
+entry, in any order. `%` and `_` are ordinary characters, not wildcards.
 
 ---
 

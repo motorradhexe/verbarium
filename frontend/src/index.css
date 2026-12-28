@@ -273,6 +273,23 @@ legend {
   border-bottom: 1px solid var(--line);
 }
 
+.sort {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+.sort:hover,
+[aria-sort] .sort {
+  color: var(--ink);
+}
 .table th {
   font-size: 0.78rem;
   text-transform: uppercase;

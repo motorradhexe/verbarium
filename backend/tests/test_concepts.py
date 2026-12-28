@@ -124,6 +124,26 @@ class TestTermList:
         assert page["total"] == 2
 
 
+class TestLanguageCodes:
+    def test_the_same_language_in_another_case_is_a_duplicate(
+        self, client: TestClient, as_role, languages
+    ):
+        as_role(Role.EDITOR)
+
+        response = client.post(
+            "/api/concepts", json={"terms": [entry_json("de", "A1"), entry_json("DE", "A2")]}
+        )
+
+        assert response.status_code == 422
+
+    def test_upper_case_is_accepted(self, client: TestClient, as_role, languages):
+        as_role(Role.EDITOR)
+
+        response = client.post("/api/concepts", json={"terms": [entry_json("DE", "Crema")]})
+
+        assert response.json()["term_entries"][0]["language_code"] == "de"
+
+
 class TestSearch:
     def test_it_finds_a_term(self, client: TestClient, termbase, as_role):
         as_role(Role.VIEWER)
@@ -153,6 +173,32 @@ class TestSearch:
         as_role(Role.VIEWER)
 
         assert client.get("/api/concepts", params={"query": "creme"}).json()["total"] == 1
+
+    @pytest.mark.parametrize("query", ["Crema ", " crema", "Schaumschicht Crema", "crema schaum"])
+    def test_blanks_and_word_order_do_not_matter(
+        self, client: TestClient, termbase, as_role, query
+    ):
+        as_role(Role.VIEWER)
+
+        assert client.get("/api/concepts", params={"query": query}).json()["total"] == 1
+
+    def test_every_word_has_to_occur(self, client: TestClient, termbase, as_role):
+        as_role(Role.VIEWER)
+
+        page = client.get("/api/concepts", params={"query": "Crema Ristretto"}).json()
+
+        assert page["total"] == 0
+
+    def test_a_blank_query_does_not_filter(self, client: TestClient, termbase, as_role):
+        as_role(Role.VIEWER)
+
+        assert client.get("/api/concepts", params={"query": "  "}).json()["total"] == 2
+
+    @pytest.mark.parametrize("query", ["%", "_", "Cr_ma", "C%a", "/"])
+    def test_wildcards_are_plain_characters(self, client: TestClient, termbase, as_role, query):
+        as_role(Role.VIEWER)
+
+        assert client.get("/api/concepts", params={"query": query}).json()["total"] == 0
 
     def test_a_miss_returns_nothing(self, client: TestClient, termbase, as_role):
         as_role(Role.VIEWER)
@@ -254,6 +300,25 @@ class TestDeprecation:
         page = client.get("/api/concepts", params={"lifecycle": "active"}).json()
 
         assert [item["id"] for item in page["items"]] == [termbase["espresso"]["id"]]
+
+    def test_successors_cannot_form_a_circle(self, client: TestClient, termbase, as_role):
+        """Also not through a concept in between."""
+        as_role(Role.EDITOR)
+        third = client.post(
+            "/api/concepts", json={"terms": [entry_json("de", "Ristretto")]}
+        ).json()["id"]
+        espresso, crema = termbase["espresso"]["id"], termbase["crema"]["id"]
+
+        def retire(concept: str, successor: str) -> int:
+            return client.post(
+                f"/api/concepts/{concept}/deprecate", json={"superseded_by_id": successor}
+            ).status_code
+
+        assert retire(espresso, crema) == 200
+        assert retire(crema, espresso) == 422
+        assert retire(crema, third) == 200
+        assert retire(third, espresso) == 422
+        assert client.get(f"/api/concepts/{third}").json()["lifecycle"] == "active"
 
     def test_reactivating_clears_the_successor(self, client: TestClient, termbase, as_role):
         as_role(Role.EDITOR)
